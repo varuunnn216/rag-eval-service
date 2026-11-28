@@ -4,6 +4,8 @@ FastAPI + PostgreSQL (`pgvector`) Retrieval-Augmented Generation service with hy
 
 **Live Demo:** https://rag-eval-service.vercel.app/
 
+[Local setup](#run-locally) · [Test and evaluation commands](#tests-and-evals) · [Latest evaluation report](eval/reports/latest_eval_report.md)
+
 ## What it does
 - **Heading-aware ingestion & idempotent storage:** Chunks Markdown/text documents deterministically (`{doc_id}::chunk_{idx:03d}`), generates 768-dim Gemini embeddings (`gemini-embedding-001`), and indexes weighted `tsvector` + HNSW vectors in PostgreSQL (`pgvector`).
 - **Hybrid retrieval + cross-encoder reranking:** Combines dense vector search and sparse lexical search (`ts_rank_cd`) via Reciprocal Rank Fusion (`RRF_K=60`), then reranks top candidates locally with `cross-encoder/ms-marco-MiniLM-L-6-v2`.
