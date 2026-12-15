@@ -49,8 +49,12 @@ def ndcg_at_k(retrieved_ids: Sequence[str], expected_ids: Sequence[str], k: int)
         return 1.0
     expected_set = set(expected_ids)
     dcg = 0.0
+    credited: set[str] = set()
     for idx, cid in enumerate(retrieved_ids[:k], start=1):
-        if cid in expected_set:
+        # Credit each relevant chunk once; duplicates in the ranking would
+        # otherwise push NDCG above 1.0.
+        if cid in expected_set and cid not in credited:
+            credited.add(cid)
             dcg += 1.0 / math.log2(idx + 1)
 
     ideal_hits = min(len(expected_set), k)

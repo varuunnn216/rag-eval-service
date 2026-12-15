@@ -13,6 +13,10 @@ from eval.metrics import (
 
 
 class TestEvalMetrics(unittest.TestCase):
+    def test_ndcg_ignores_duplicate_retrieved_ids(self) -> None:
+        self.assertEqual(ndcg_at_k(["a", "a", "b"], ["a"], 3), 1.0)
+        self.assertLessEqual(ndcg_at_k(["x", "a", "a", "a"], ["a"], 4), 1.0)
+
     def test_retrieval_metrics_recall_mrr_ndcg(self) -> None:
         retrieved = ["c2", "c1", "c3", "c4", "c5"]
         expected = ["c1", "c4"]
