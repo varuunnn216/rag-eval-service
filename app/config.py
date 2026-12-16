@@ -82,7 +82,34 @@ class Settings:
             citation_min_similarity=float(os.getenv("CITATION_MIN_SIMILARITY", "0.25")),
             min_sparse_score=float(os.getenv("MIN_SPARSE_SCORE", "0.05")),
             min_chunk_tokens=int(os.getenv("MIN_CHUNK_TOKENS", "80")),
-        )
+        ).validate()
+
+    def validate(self) -> "Settings":
+        """Fail fast on settings that would silently break chunking or retrieval."""
+        errors = []
+        if self.chunk_size_tokens <= 0:
+            errors.append("CHUNK_SIZE_TOKENS must be > 0")
+        if not 0 <= self.chunk_overlap_tokens < max(self.chunk_size_tokens, 1):
+            errors.append("CHUNK_OVERLAP_TOKENS must be >= 0 and smaller than CHUNK_SIZE_TOKENS")
+        if self.rrf_k <= 0:
+            errors.append("RRF_K must be > 0")
+        if self.dense_weight < 0 or self.sparse_weight < 0:
+            errors.append("DENSE_WEIGHT and SPARSE_WEIGHT must be >= 0")
+        if self.dense_weight == 0 and self.sparse_weight == 0:
+            errors.append("DENSE_WEIGHT and SPARSE_WEIGHT cannot both be 0")
+        if self.default_top_k <= 0:
+            errors.append("DEFAULT_TOP_K must be > 0")
+        if self.default_candidate_pool < self.default_top_k:
+            errors.append("DEFAULT_CANDIDATE_POOL must be >= DEFAULT_TOP_K")
+        if self.rerank_max_chunks <= 0:
+            errors.append("RERANK_MAX_CHUNKS must be > 0")
+        if not 0 < self.rerank_relative_factor <= 1:
+            errors.append("RERANK_RELATIVE_FACTOR must be in (0, 1]")
+        if not 0 <= self.citation_min_similarity <= 1:
+            errors.append("CITATION_MIN_SIMILARITY must be in [0, 1]")
+        if errors:
+            raise ValueError("Invalid configuration: " + "; ".join(errors))
+        return self
 
     @property
     def project_root(self) -> Path:
