@@ -3,6 +3,7 @@
 All notable documentation and repository updates to `rag-eval-service` are documented in this file.
 
 ## Unreleased
+- Added startup validation for chunking, retrieval and rerank settings (`Settings.validate`), with unit tests.
 - Added `.github/PULL_REQUEST_TEMPLATE.md`, `.github/ISSUE_TEMPLATE/bug_report.md`, and `.github/CODEOWNERS`.
 
 ## 2026-11-18
