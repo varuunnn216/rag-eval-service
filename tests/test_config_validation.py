@@ -1,6 +1,8 @@
 """Offline unit tests for Settings.validate()."""
 
+import os
 import unittest
+from unittest import mock
 from dataclasses import replace
 
 from app.config import Settings
@@ -28,6 +30,38 @@ class TestConfigValidation(unittest.TestCase):
             bad.validate()
         self.assertIn("RRF_K", str(ctx.exception))
         self.assertIn("RERANK_MAX_CHUNKS", str(ctx.exception))
+
+
+class TestConfigFromEnv(unittest.TestCase):
+    def _from_env(self, **env: str) -> Settings:
+        # Skip the repo's .env so the test only sees the variables it sets.
+        with mock.patch.dict(os.environ, env, clear=True), \
+                mock.patch("app.config._load_dotenv_file"):
+            return Settings.from_env()
+
+    def test_unparseable_int_names_the_variable(self) -> None:
+        with self.assertRaisesRegex(ValueError, r"CHUNK_SIZE_TOKENS must be an integer, got 'abc'"):
+            self._from_env(CHUNK_SIZE_TOKENS="abc")
+
+    def test_unparseable_float_names_the_variable(self) -> None:
+        with self.assertRaisesRegex(ValueError, r"DENSE_WEIGHT must be a number, got 'heavy'"):
+            self._from_env(DENSE_WEIGHT="heavy")
+
+    def test_blank_values_fall_back_to_defaults(self) -> None:
+        s = self._from_env(CHUNK_SIZE_TOKENS="", RERANK_MIN_SCORE="  ", USE_EMBEDDED_PG="")
+        self.assertEqual(s.chunk_size_tokens, 350)
+        self.assertEqual(s.rerank_min_score, 0.25)
+        self.assertTrue(s.use_embedded_pg)
+
+    def test_values_are_stripped_and_parsed(self) -> None:
+        s = self._from_env(DEFAULT_TOP_K=" 7 ", DEFAULT_CANDIDATE_POOL="30", DEMO_MODE=" Yes ")
+        self.assertEqual(s.default_top_k, 7)
+        self.assertEqual(s.default_candidate_pool, 30)
+        self.assertTrue(s.demo_mode)
+
+    def test_abstain_score_defaults_to_min_rerank_score(self) -> None:
+        s = self._from_env(RERANK_MIN_SCORE="0.4")
+        self.assertEqual(s.rerank_abstain_score, 0.4)
 
 
 if __name__ == "__main__":
