@@ -65,3 +65,20 @@ class TestEvalMetrics(unittest.TestCase):
 
 if __name__ == "__main__":
     unittest.main()
+
+
+class TestTopKGuard(unittest.TestCase):
+    def test_negative_k_is_rejected_by_every_ranking_metric(self) -> None:
+        from eval.metrics import hit_rate_at_k, mrr_at_k, ndcg_at_k, recall_at_k
+
+        for fn in (recall_at_k, hit_rate_at_k, mrr_at_k, ndcg_at_k):
+            with self.subTest(metric=fn.__name__):
+                with self.assertRaises(ValueError):
+                    fn(["c1", "c2", "c3"], ["c3"], -1)
+
+    def test_zero_k_scores_zero_when_answers_are_expected(self) -> None:
+        from eval.metrics import hit_rate_at_k, mrr_at_k, ndcg_at_k, recall_at_k
+
+        for fn in (recall_at_k, hit_rate_at_k, mrr_at_k, ndcg_at_k):
+            with self.subTest(metric=fn.__name__):
+                self.assertEqual(fn(["c1"], ["c1"], 0), 0.0)
