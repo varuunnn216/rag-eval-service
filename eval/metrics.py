@@ -15,11 +15,18 @@ _STOPWORDS = {
 }
 
 
+def _top_k(retrieved_ids: Sequence[str], k: int) -> Sequence[str]:
+    """Top-`k` slice that rejects negative `k` (a negative slice would count from the end)."""
+    if k < 0:
+        raise ValueError(f"k must be >= 0, got {k}")
+    return retrieved_ids[:k]
+
+
 def recall_at_k(retrieved_ids: Sequence[str], expected_ids: Sequence[str], k: int) -> float:
     """Fraction of ground-truth `expected_ids` found within the top `k` `retrieved_ids`."""
     if not expected_ids:
         return 1.0
-    top_k_set = set(retrieved_ids[:k])
+    top_k_set = set(_top_k(retrieved_ids, k))
     expected_set = set(expected_ids)
     return round(len(top_k_set & expected_set) / len(expected_set), 6)
 
@@ -28,7 +35,7 @@ def hit_rate_at_k(retrieved_ids: Sequence[str], expected_ids: Sequence[str], k: 
     """1.0 if at least one ground-truth chunk appears in the top `k` retrieved chunks, else 0.0."""
     if not expected_ids:
         return 1.0
-    top_k_set = set(retrieved_ids[:k])
+    top_k_set = set(_top_k(retrieved_ids, k))
     return 1.0 if (top_k_set & set(expected_ids)) else 0.0
 
 
@@ -37,7 +44,7 @@ def mrr_at_k(retrieved_ids: Sequence[str], expected_ids: Sequence[str], k: int) 
     if not expected_ids:
         return 1.0
     expected_set = set(expected_ids)
-    for idx, cid in enumerate(retrieved_ids[:k], start=1):
+    for idx, cid in enumerate(_top_k(retrieved_ids, k), start=1):
         if cid in expected_set:
             return round(1.0 / idx, 6)
     return 0.0
@@ -50,7 +57,7 @@ def ndcg_at_k(retrieved_ids: Sequence[str], expected_ids: Sequence[str], k: int)
     expected_set = set(expected_ids)
     dcg = 0.0
     credited: set[str] = set()
-    for idx, cid in enumerate(retrieved_ids[:k], start=1):
+    for idx, cid in enumerate(_top_k(retrieved_ids, k), start=1):
         # Credit each relevant chunk once; duplicates in the ranking would
         # otherwise push NDCG above 1.0.
         if cid in expected_set and cid not in credited:
