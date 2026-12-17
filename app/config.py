@@ -19,6 +19,33 @@ def _load_dotenv_file(env_path: Path) -> None:
             os.environ[key] = val
 
 
+def _env_int(name: str, default: int) -> int:
+    raw = os.getenv(name, "").strip()
+    if not raw:
+        return default
+    try:
+        return int(raw)
+    except ValueError:
+        raise ValueError(f"Invalid configuration: {name} must be an integer, got {raw!r}") from None
+
+
+def _env_float(name: str, default: float) -> float:
+    raw = os.getenv(name, "").strip()
+    if not raw:
+        return default
+    try:
+        return float(raw)
+    except ValueError:
+        raise ValueError(f"Invalid configuration: {name} must be a number, got {raw!r}") from None
+
+
+def _env_bool(name: str, default: bool) -> bool:
+    raw = os.getenv(name, "").strip().lower()
+    if not raw:
+        return default
+    return raw in ("1", "true", "yes")
+
+
 @dataclass
 class Settings:
     """Application configuration loaded from environment variables or .env file."""
@@ -55,33 +82,33 @@ class Settings:
     def from_env(cls) -> "Settings":
         root = Path(__file__).resolve().parent.parent
         _load_dotenv_file(root / ".env")
-        min_rerank = float(os.getenv("RERANK_MIN_SCORE", "0.25"))
+        min_rerank = _env_float("RERANK_MIN_SCORE", 0.25)
         return cls(
             gemini_api_key=os.getenv("GEMINI_API_KEY", ""),
             database_url=os.getenv("DATABASE_URL", ""),
-            use_embedded_pg=os.getenv("USE_EMBEDDED_PG", "true").lower() in ("1", "true", "yes"),
+            use_embedded_pg=_env_bool("USE_EMBEDDED_PG", True),
             embedded_pg_data_dir=os.getenv("EMBEDDED_PG_DATA_DIR", ".pgdata"),
             embedding_model=os.getenv("EMBEDDING_MODEL", "gemini-embedding-001"),
-            embedding_dim=int(os.getenv("EMBEDDING_DIM", "768")),
+            embedding_dim=_env_int("EMBEDDING_DIM", 768),
             generation_model=os.getenv("GENERATION_MODEL", "gemini-3.5-flash-lite"),
             generator_model=os.getenv("GENERATOR_MODEL", "gemini-3.5-flash"),
             reranker_model=os.getenv("RERANKER_MODEL", "cross-encoder/ms-marco-MiniLM-L-6-v2"),
-            demo_mode=os.getenv("DEMO_MODE", "false").lower() in ("1", "true", "yes"),
+            demo_mode=_env_bool("DEMO_MODE", False),
             admin_token=os.getenv("ADMIN_TOKEN", ""),
-            chunk_size_tokens=int(os.getenv("CHUNK_SIZE_TOKENS", "350")),
-            chunk_overlap_tokens=int(os.getenv("CHUNK_OVERLAP_TOKENS", "50")),
-            rrf_k=int(os.getenv("RRF_K", "60")),
-            dense_weight=float(os.getenv("DENSE_WEIGHT", "1.0")),
-            sparse_weight=float(os.getenv("SPARSE_WEIGHT", "1.0")),
-            default_candidate_pool=int(os.getenv("DEFAULT_CANDIDATE_POOL", "20")),
-            default_top_k=int(os.getenv("DEFAULT_TOP_K", "5")),
+            chunk_size_tokens=_env_int("CHUNK_SIZE_TOKENS", 350),
+            chunk_overlap_tokens=_env_int("CHUNK_OVERLAP_TOKENS", 50),
+            rrf_k=_env_int("RRF_K", 60),
+            dense_weight=_env_float("DENSE_WEIGHT", 1.0),
+            sparse_weight=_env_float("SPARSE_WEIGHT", 1.0),
+            default_candidate_pool=_env_int("DEFAULT_CANDIDATE_POOL", 20),
+            default_top_k=_env_int("DEFAULT_TOP_K", 5),
             rerank_min_score=min_rerank,
-            rerank_relative_factor=float(os.getenv("RERANK_RELATIVE_FACTOR", "0.60")),
-            rerank_max_chunks=int(os.getenv("RERANK_MAX_CHUNKS", "3")),
-            rerank_abstain_score=float(os.getenv("RERANK_ABSTAIN_SCORE", str(min_rerank))),
-            citation_min_similarity=float(os.getenv("CITATION_MIN_SIMILARITY", "0.25")),
-            min_sparse_score=float(os.getenv("MIN_SPARSE_SCORE", "0.05")),
-            min_chunk_tokens=int(os.getenv("MIN_CHUNK_TOKENS", "80")),
+            rerank_relative_factor=_env_float("RERANK_RELATIVE_FACTOR", 0.60),
+            rerank_max_chunks=_env_int("RERANK_MAX_CHUNKS", 3),
+            rerank_abstain_score=_env_float("RERANK_ABSTAIN_SCORE", min_rerank),
+            citation_min_similarity=_env_float("CITATION_MIN_SIMILARITY", 0.25),
+            min_sparse_score=_env_float("MIN_SPARSE_SCORE", 0.05),
+            min_chunk_tokens=_env_int("MIN_CHUNK_TOKENS", 80),
         ).validate()
 
     def validate(self) -> "Settings":
