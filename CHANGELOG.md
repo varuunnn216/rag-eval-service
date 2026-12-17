@@ -3,6 +3,8 @@
 All notable documentation and repository updates to `rag-eval-service` are documented in this file.
 
 ## Unreleased
+- `fact_coverage_score` and `faithfulness_score` now require numbers to match exactly, so "12 days" is no longer credited by an answer saying "120 days".
+- A malformed numeric env var (e.g. `CHUNK_SIZE_TOKENS=abc`) now fails with an error naming the variable; blank values fall back to defaults.
 - Ranking metrics (`recall@k`, `hit_rate@k`, `MRR@k`, `NDCG@k`) now raise on a negative `k` instead of silently scoring a slice from the end of the list.
 - Added startup validation for chunking, retrieval and rerank settings (`Settings.validate`), with unit tests.
 - Added `.github/PULL_REQUEST_TEMPLATE.md`, `.github/ISSUE_TEMPLATE/bug_report.md`, and `.github/CODEOWNERS`.
