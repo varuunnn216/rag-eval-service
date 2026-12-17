@@ -15,6 +15,19 @@ _STOPWORDS = {
 }
 
 
+def _token_supported(token: str, pool: set[str]) -> bool:
+    """
+    True if `token` appears in `pool`, allowing a 4-char prefix match for words
+    (so "indexes" supports "indexing"). Numbers must match exactly: "12" is not
+    supported by "120", and "2048" is not supported by "20".
+    """
+    if token in pool:
+        return True
+    if token.isdigit():
+        return False
+    return any(p.startswith(token[:4]) for p in pool if not p.isdigit())
+
+
 def _top_k(retrieved_ids: Sequence[str], k: int) -> Sequence[str]:
     """Top-`k` slice that rejects negative `k` (a negative slice would count from the end)."""
     if k < 0:
@@ -99,7 +112,7 @@ def fact_coverage_score(
             matched += 1
             continue
         f_tokens = [t for t in _TOKEN_RE.findall(f_low) if t not in _STOPWORDS]
-        if f_tokens and all(any(at.startswith(ft[:4]) for at in ans_tokens) for ft in f_tokens):
+        if f_tokens and all(_token_supported(ft, ans_tokens) for ft in f_tokens):
             matched += 1
 
     return round(matched / len(key_facts), 6)
@@ -161,8 +174,5 @@ def faithfulness_score(
     if not ans_tokens:
         return 1.0
 
-    supported = sum(
-        1 for t in ans_tokens
-        if t in cited_tokens or any(ct.startswith(t[:4]) for ct in cited_tokens)
-    )
+    supported = sum(1 for t in ans_tokens if _token_supported(t, cited_tokens))
     return round(supported / len(ans_tokens), 6)
