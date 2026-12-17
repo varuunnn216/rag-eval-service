@@ -63,10 +63,6 @@ class TestEvalMetrics(unittest.TestCase):
         self.assertEqual(faith, 1.0)
 
 
-if __name__ == "__main__":
-    unittest.main()
-
-
 class TestTopKGuard(unittest.TestCase):
     def test_negative_k_is_rejected_by_every_ranking_metric(self) -> None:
         from eval.metrics import hit_rate_at_k, mrr_at_k, ndcg_at_k, recall_at_k
@@ -82,3 +78,54 @@ class TestTopKGuard(unittest.TestCase):
         for fn in (recall_at_k, hit_rate_at_k, mrr_at_k, ndcg_at_k):
             with self.subTest(metric=fn.__name__):
                 self.assertEqual(fn(["c1"], ["c1"], 0), 0.0)
+
+
+class TestNumericTokenMatching(unittest.TestCase):
+    def _chunk(self, content: str) -> RetrievedChunk:
+        return RetrievedChunk(
+            chunk_id="d::c1",
+            document_id="d",
+            document_title="Doc",
+            source="d.md",
+            chunk_index=0,
+            heading="Policy",
+            content=content,
+        )
+
+    def _citation(self) -> Citation:
+        return Citation(
+            citation_number=1,
+            chunk_id="d::c1",
+            document_id="d",
+            document_title="Doc",
+            source="d.md",
+            quote="",
+        )
+
+    def test_fact_coverage_does_not_match_number_by_prefix(self) -> None:
+        self.assertEqual(
+            fact_coverage_score("Refunds take 120 days.", ["12 days"], should_abstain=False, abstained=False),
+            0.0,
+        )
+        self.assertEqual(
+            fact_coverage_score("Refunds take 12 days.", ["12 days"], should_abstain=False, abstained=False),
+            1.0,
+        )
+
+    def test_fact_coverage_still_prefix_matches_words(self) -> None:
+        self.assertEqual(
+            fact_coverage_score("The table is indexed nightly.", ["indexing"], should_abstain=False, abstained=False),
+            1.0,
+        )
+
+    def test_faithfulness_rejects_number_not_in_cited_chunk(self) -> None:
+        chunks = [self._chunk("Buffers default to 20480 bytes.")]
+        score = faithfulness_score("Buffers default to 2048 bytes [1].", [self._citation()], chunks, abstained=False)
+        self.assertLess(score, 1.0)
+
+        exact = faithfulness_score("Buffers default to 20480 bytes [1].", [self._citation()], chunks, abstained=False)
+        self.assertEqual(exact, 1.0)
+
+
+if __name__ == "__main__":
+    unittest.main()
