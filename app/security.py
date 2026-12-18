@@ -174,9 +174,17 @@ def create_admin_session_value() -> str:
     return f"{payload}.{sig}"
 
 
+def _is_ascii(value: str) -> bool:
+    try:
+        value.encode("ascii")
+    except UnicodeEncodeError:
+        return False
+    return True
+
+
 def verify_admin_session_value(cookie_val: Optional[str]) -> bool:
     """Verify signed admin session cookie and expiration."""
-    if not cookie_val or "." not in cookie_val:
+    if not cookie_val or "." not in cookie_val or not _is_ascii(cookie_val):
         return False
     expected_token = (get_settings().admin_token or "").strip()
     if not expected_token:
@@ -246,7 +254,9 @@ def create_visitor_session_value(session_id: str, ttl_seconds: int = VISITOR_SES
 
 
 def verify_visitor_session_value(cookie_val: Optional[str]) -> Optional[str]:
-    if not cookie_val or "." not in cookie_val:
+    # Signed values are always ASCII; anything else is forged and would make
+    # .encode("ascii") / hmac.compare_digest raise instead of rejecting.
+    if not cookie_val or "." not in cookie_val or not _is_ascii(cookie_val):
         return None
     payload_b64, sig = cookie_val.split(".", 1)
     expected_sig = hmac.new(_signing_key(), payload_b64.encode("ascii"), hashlib.sha256).hexdigest()
