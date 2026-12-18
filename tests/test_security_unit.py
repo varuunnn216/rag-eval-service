@@ -8,6 +8,7 @@ from app.security import (
     SANDBOX_MAX_FILE_BYTES,
     create_visitor_session_id,
     create_visitor_session_value,
+    verify_admin_session_value,
     parse_cookies,
     sanitize_source_label,
     strip_control_chars,
@@ -62,6 +63,12 @@ class TestSecurityUnit(unittest.TestCase):
         # Invalid session ID prefix
         bad_sid_token = create_visitor_session_value("admin_123", ttl_seconds=60)
         self.assertIsNone(verify_visitor_session_value(bad_sid_token))
+
+    def test_session_verifiers_reject_non_ascii_cookies(self) -> None:
+        for bad in ("\u00e9.abc", "abc.\u00e9", "sess\u2603.deadbeef"):
+            with self.subTest(cookie=bad):
+                self.assertIsNone(verify_visitor_session_value(bad))
+                self.assertFalse(verify_admin_session_value(bad))
 
     def test_validate_sandbox_upload_enforces_limits_and_extensions(self) -> None:
         ok, msg = validate_sandbox_upload("notes.md", "Hello RAG", 0, 0)
