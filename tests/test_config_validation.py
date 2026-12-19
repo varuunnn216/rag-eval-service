@@ -53,6 +53,15 @@ class TestConfigFromEnv(unittest.TestCase):
                 with self.assertRaisesRegex(ValueError, r"DENSE_WEIGHT must be a finite number"):
                     self._from_env(DENSE_WEIGHT=raw)
 
+    def test_bool_accepts_on_and_off(self) -> None:
+        self.assertTrue(self._from_env(DEMO_MODE="on").demo_mode)
+        self.assertFalse(self._from_env(USE_EMBEDDED_PG="OFF").use_embedded_pg)
+        self.assertFalse(self._from_env(USE_EMBEDDED_PG="0").use_embedded_pg)
+
+    def test_unrecognised_bool_names_the_variable(self) -> None:
+        with self.assertRaisesRegex(ValueError, r"USE_EMBEDDED_PG must be one of .*got 'ture'"):
+            self._from_env(USE_EMBEDDED_PG="ture")
+
     def test_blank_values_fall_back_to_defaults(self) -> None:
         s = self._from_env(CHUNK_SIZE_TOKENS="", RERANK_MIN_SCORE="  ", USE_EMBEDDED_PG="")
         self.assertEqual(s.chunk_size_tokens, 350)
