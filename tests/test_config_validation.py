@@ -47,6 +47,12 @@ class TestConfigFromEnv(unittest.TestCase):
         with self.assertRaisesRegex(ValueError, r"DENSE_WEIGHT must be a number, got 'heavy'"):
             self._from_env(DENSE_WEIGHT="heavy")
 
+    def test_non_finite_float_is_rejected(self) -> None:
+        for raw in ("nan", "inf", "-Infinity"):
+            with self.subTest(raw=raw):
+                with self.assertRaisesRegex(ValueError, r"DENSE_WEIGHT must be a finite number"):
+                    self._from_env(DENSE_WEIGHT=raw)
+
     def test_blank_values_fall_back_to_defaults(self) -> None:
         s = self._from_env(CHUNK_SIZE_TOKENS="", RERANK_MIN_SCORE="  ", USE_EMBEDDED_PG="")
         self.assertEqual(s.chunk_size_tokens, 350)
