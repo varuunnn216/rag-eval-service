@@ -87,7 +87,7 @@ Measured from [`eval/reports/latest_eval_report.md`](eval/reports/latest_eval_re
 python3 -m eval.runner
 
 # Run all offline unit tests (config, chunker, retrieval, eval metrics, security helpers, ...);
-# live HTTP tests are skipped unless BASE_URL is set
+# live HTTP tests are skipped when no server is reachable at BASE_URL
 python3 -m unittest discover -s tests -v
 
 # Run live HTTP regression and security tests against a running server
