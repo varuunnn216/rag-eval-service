@@ -43,11 +43,22 @@ def _env_float(name: str, default: float) -> float:
     return value
 
 
+_TRUE_VALUES = frozenset({"1", "true", "yes", "on"})
+_FALSE_VALUES = frozenset({"0", "false", "no", "off"})
+
+
 def _env_bool(name: str, default: bool) -> bool:
     raw = os.getenv(name, "").strip().lower()
     if not raw:
         return default
-    return raw in ("1", "true", "yes")
+    if raw in _TRUE_VALUES:
+        return True
+    if raw in _FALSE_VALUES:
+        return False
+    raise ValueError(
+        f"Invalid configuration: {name} must be one of "
+        f"{sorted(_TRUE_VALUES | _FALSE_VALUES)}, got {raw!r}"
+    )
 
 
 @dataclass
