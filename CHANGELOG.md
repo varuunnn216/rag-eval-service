@@ -3,6 +3,8 @@
 All notable documentation and repository updates to `rag-eval-service` are documented in this file.
 
 ## Unreleased
+- Boolean settings (`DEMO_MODE`, `USE_EMBEDDED_PG`) now accept `on`/`off` and reject unrecognised values; numeric settings reject `nan`/`inf`.
+- README now runs offline unit tests via `unittest discover`, so newer modules such as `test_config_validation.py` are included.
 - Admin and visitor session cookies containing non-ASCII characters are now rejected as invalid instead of raising (which surfaced as a 500).
 - `fact_coverage_score` and `faithfulness_score` now require numbers to match exactly, so "12 days" is no longer credited by an answer saying "120 days".
 - A malformed numeric env var (e.g. `CHUNK_SIZE_TOKENS=abc`) now fails with an error naming the variable; blank values fall back to defaults.
