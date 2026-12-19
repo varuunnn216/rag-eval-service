@@ -1,5 +1,6 @@
 from dataclasses import dataclass
 from functools import lru_cache
+import math
 import os
 from pathlib import Path
 
@@ -34,9 +35,12 @@ def _env_float(name: str, default: float) -> float:
     if not raw:
         return default
     try:
-        return float(raw)
+        value = float(raw)
     except ValueError:
         raise ValueError(f"Invalid configuration: {name} must be a number, got {raw!r}") from None
+    if not math.isfinite(value):
+        raise ValueError(f"Invalid configuration: {name} must be a finite number, got {raw!r}")
+    return value
 
 
 def _env_bool(name: str, default: bool) -> bool:
