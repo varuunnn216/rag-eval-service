@@ -3,6 +3,7 @@
 All notable documentation and repository updates to `rag-eval-service` are documented in this file.
 
 ## Unreleased
+- Query expansion now applies its phrase rules in one pass, so bidirectional rules no longer cancel out or stack (e.g. "wipe" no longer becomes "factory reset factory reset wipe"); a negative `max_rewrites` is rejected.
 - Boolean settings (`DEMO_MODE`, `USE_EMBEDDED_PG`) now accept `on`/`off` and reject unrecognised values; numeric settings reject `nan`/`inf`.
 - README now runs offline unit tests via `unittest discover`, so newer modules such as `test_config_validation.py` are included.
 - Admin and visitor session cookies containing non-ASCII characters are now rejected as invalid instead of raising (which surfaced as a 500).
