@@ -40,6 +40,21 @@ for _grp in _SYNONYM_GROUPS:
         _TOKEN_EQUIV[_tok] = _grp
 
 
+# All phrase rules as one alternation, so a combined rewrite substitutes each
+# span of the original query once. Applying the rules one after another let
+# later rules rewrite earlier output (e.g. "wipe" -> "factory reset erase" ->
+# "factory reset factory reset wipe", and "flashing" -> "blinking" -> "flashing").
+_COMBINED_RE = re.compile(
+    "|".join(f"(?P<r{i}>{pattern})" for i, (pattern, _) in enumerate(_PHRASE_REWRITES)),
+    flags=re.IGNORECASE,
+)
+
+
+def _apply_all_rewrites(query: str) -> str:
+    """Replace every rule match in `query` in a single left-to-right pass."""
+    return _COMBINED_RE.sub(lambda m: _PHRASE_REWRITES[int(m.lastgroup[1:])][1], query)
+
+
 def get_synonym_stems(stem: str) -> Set[str]:
     """Return equivalent stems (including `stem` itself) for lexical cross-interaction scoring."""
     return _TOKEN_EQUIV.get(stem, {stem})
@@ -58,9 +73,7 @@ def expand_query(query: str, max_rewrites: int = 3) -> List[str]:
     seen = {q.lower()}
 
     # 1. Combined rewrite applying all matching phrase substitutions
-    combined = q
-    for pattern, repl in _PHRASE_REWRITES:
-        combined = re.sub(pattern, repl, combined, flags=re.IGNORECASE)
+    combined = _apply_all_rewrites(q)
     if combined.lower() not in seen:
         seen.add(combined.lower())
         rewrites.append(combined)
