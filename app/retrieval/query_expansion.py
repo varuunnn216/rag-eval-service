@@ -64,7 +64,11 @@ def expand_query(query: str, max_rewrites: int = 3) -> List[str]:
     """
     Generate up to `max_rewrites` alternative phrasings for vocabulary-mismatched queries.
     Returns only new rewrites (not including the original `query`).
+    Raises ValueError for a negative `max_rewrites`, which would otherwise
+    slice from the end of the list and return a near-full set of rewrites.
     """
+    if max_rewrites < 0:
+        raise ValueError(f"max_rewrites must be >= 0, got {max_rewrites}")
     q = (query or "").strip()
     if not q:
         return []

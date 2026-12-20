@@ -34,6 +34,11 @@ class TestQueryExpansion(unittest.TestCase):
         combined = expand_query("why is the light flashing")[0]
         self.assertEqual(combined, "why is the LED indicator blinking")
 
+    def test_max_rewrites_zero_and_negative(self) -> None:
+        self.assertEqual(expand_query("why is the light flashing", max_rewrites=0), [])
+        with self.assertRaises(ValueError):
+            expand_query("why is the light flashing", max_rewrites=-1)
+
     def test_get_synonym_stems_known_and_unknown(self) -> None:
         stems = get_synonym_stems("flash")
         self.assertEqual(stems, {"flash", "blink"})
