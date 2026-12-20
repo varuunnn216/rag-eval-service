@@ -21,6 +21,19 @@ class TestQueryExpansion(unittest.TestCase):
         # Original query should not be duplicated in output
         self.assertNotIn("why is the light flashing?", [r.lower() for r in rewrites])
 
+    def test_combined_rewrite_does_not_chain_bidirectional_rules(self) -> None:
+        self.assertEqual(
+            expand_query("how do I wipe the device"),
+            ["how do I factory reset erase the device"],
+        )
+        self.assertEqual(
+            expand_query("can I get my money back"),
+            ["can I get my refund return"],
+        )
+        # "flashing" -> "blinking" must not be rewritten back to "flashing".
+        combined = expand_query("why is the light flashing")[0]
+        self.assertEqual(combined, "why is the LED indicator blinking")
+
     def test_get_synonym_stems_known_and_unknown(self) -> None:
         stems = get_synonym_stems("flash")
         self.assertEqual(stems, {"flash", "blink"})
