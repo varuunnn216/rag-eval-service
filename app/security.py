@@ -109,7 +109,8 @@ def check_ask_rate_limit(client_ip: str, limit: int = 20, window_seconds: int = 
 
 def _check_daily_cap(cap_key: str, default_limit: int, env_var: str) -> Tuple[bool, str]:
     raw_limit = os.getenv(env_var, "").strip()
-    limit = int(raw_limit) if raw_limit.isdigit() else default_limit
+    # isascii(): str.isdigit() also accepts characters like "²" that int() rejects.
+    limit = int(raw_limit) if raw_limit.isascii() and raw_limit.isdigit() else default_limit
     if limit <= 0:
         return True, ""
     today = datetime.now(timezone.utc).strftime("%Y-%m-%d")
