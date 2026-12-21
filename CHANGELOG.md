@@ -3,6 +3,7 @@
 All notable documentation and repository updates to `rag-eval-service` are documented in this file.
 
 ## Unreleased
+- Chunker no longer treats `#` lines inside fenced code blocks as headings; the IP/login rate limiters share one implementation, and a non-ASCII digit `DEMO_DAILY_*_CAP` value (e.g. `²`) falls back to the default instead of raising.
 - Query expansion now applies its phrase rules in one pass, so bidirectional rules no longer cancel out or stack (e.g. "wipe" no longer becomes "factory reset factory reset wipe"); a negative `max_rewrites` is rejected.
 - Boolean settings (`DEMO_MODE`, `USE_EMBEDDED_PG`) now accept `on`/`off` and reject unrecognised values; numeric settings reject `nan`/`inf`.
 - README now runs offline unit tests via `unittest discover`, so newer modules such as `test_config_validation.py` are included.
