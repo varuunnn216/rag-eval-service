@@ -40,6 +40,25 @@ HNSW builds a multilayer graph using `m` (max links per node, default 16) and `e
         self.assertIn("gamma", chunks[1].content)
         self.assertGreater(estimate_token_count(chunks[0].content), 0)
 
+    def test_hash_lines_inside_code_fences_are_not_headings(self) -> None:
+        sample_md = (
+            "# Setup\n\nInstall the dependencies:\n\n"
+            "```bash\n# install deps\npip install -r requirements.txt\n```\n\n"
+            "~~~\n## not a heading either\n~~~\n\n"
+            "## Usage\n\nRun the server.\n"
+        )
+        chunks = chunk_document("doc_fence", sample_md, max_tokens=200, overlap_tokens=0, min_chunk_tokens=0)
+        headings = [c.heading for c in chunks]
+        self.assertEqual(headings, ["Setup", "Setup > Usage"])
+        self.assertIn("# install deps", chunks[0].content)
+        self.assertIn("## not a heading either", chunks[0].content)
+
+    def test_unclosed_code_fence_suppresses_later_headings(self) -> None:
+        sample_md = "# Intro\n\nText.\n\n```\n# still code\n"
+        chunks = chunk_document("doc_unclosed", sample_md, max_tokens=200, overlap_tokens=0, min_chunk_tokens=0)
+        self.assertEqual([c.heading for c in chunks], ["Intro"])
+        self.assertIn("# still code", chunks[0].content)
+
     def test_deterministic_embedding_similarity(self) -> None:
         v1 = _deterministic_feature_embedding("HNSW index ef_construction parameter in pgvector", 768)
         v2 = _deterministic_feature_embedding("Configuring pgvector HNSW ef_construction parameter", 768)
