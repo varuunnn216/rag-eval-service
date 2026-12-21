@@ -20,6 +20,7 @@ class ChunkData:
 
 _HEADING_RE = re.compile(r"^(#{1,6})\s+(.+?)\s*$", re.MULTILINE)
 _WORD_RE = re.compile(r"\S+")
+_FENCE_RE = re.compile(r"^[ ]{0,3}(`{3,}|~{3,})", re.MULTILINE)
 _TABLE_SEP_RE = re.compile(r"^\s*\|?(?:\s*:?-{2,}:?\s*\|)+\s*(?::?-{2,}:?\s*\|?)?$")
 
 
@@ -127,9 +128,35 @@ def estimate_token_count(text: str) -> int:
     return max(1, int(round(len(words) * 1.3)))
 
 
+def _fenced_code_spans(content: str) -> List[Tuple[int, int]]:
+    """Return (start, end) character spans of fenced code blocks (``` or ~~~)."""
+    spans: List[Tuple[int, int]] = []
+    open_start: Optional[int] = None
+    open_fence = ""
+    for m in _FENCE_RE.finditer(content):
+        fence = m.group(1)
+        if open_start is None:
+            open_start, open_fence = m.start(), fence
+        elif fence[0] == open_fence[0] and len(fence) >= len(open_fence):
+            spans.append((open_start, m.end()))
+            open_start = None
+    if open_start is not None:
+        # Unclosed fence runs to the end of the document (CommonMark behaviour).
+        spans.append((open_start, len(content)))
+    return spans
+
+
 def _split_into_sections(content: str) -> List[Tuple[str, str, int, int]]:
-    """Split markdown text into (heading_hierarchy, section_body, char_start, char_end)."""
-    matches = list(_HEADING_RE.finditer(content))
+    """Split markdown text into (heading_hierarchy, section_body, char_start, char_end).
+
+    Lines starting with ``#`` inside fenced code blocks (e.g. shell comments) are not
+    treated as headings.
+    """
+    fences = _fenced_code_spans(content)
+    matches = [
+        m for m in _HEADING_RE.finditer(content)
+        if not any(start <= m.start() < end for start, end in fences)
+    ]
     if not matches:
         stripped = content.strip()
         if not stripped:
