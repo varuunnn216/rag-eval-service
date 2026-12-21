@@ -59,32 +59,12 @@ _daily_counts: Dict[str, Tuple[str, int]] = {}  # key -> (YYYY-MM-DD, count)
 
 def check_rate_limit(client_ip: str, limit: int = 120, window_seconds: int = 60) -> bool:
     """Sliding-window per-IP rate limiter. Returns True if allowed."""
-    now = time.monotonic()
-    cutoff = now - window_seconds
-    key = client_ip or "unknown"
-    with _rate_lock:
-        dq = _rate_buckets[key]
-        while dq and dq[0] < cutoff:
-            dq.popleft()
-        if len(dq) >= limit:
-            return False
-        dq.append(now)
-    return True
+    return _check_bucket_limit(_rate_buckets, client_ip, limit=limit, window_seconds=window_seconds)
 
 
 def check_login_rate_limit(client_ip: str, limit: int = 5, window_seconds: int = 15 * 60) -> bool:
     """Rate limit admin login attempts (5 per 15 minutes per IP)."""
-    now = time.monotonic()
-    cutoff = now - window_seconds
-    key = client_ip or "unknown"
-    with _rate_lock:
-        dq = _login_rate_buckets[key]
-        while dq and dq[0] < cutoff:
-            dq.popleft()
-        if len(dq) >= limit:
-            return False
-        dq.append(now)
-    return True
+    return _check_bucket_limit(_login_rate_buckets, client_ip, limit=limit, window_seconds=window_seconds)
 
 
 def reset_rate_limits() -> None:
@@ -103,6 +83,7 @@ def _check_bucket_limit(
     limit: int,
     window_seconds: int,
 ) -> bool:
+    """Sliding-window limiter over `buckets`, keyed by client IP. Returns True if allowed."""
     now = time.monotonic()
     cutoff = now - window_seconds
     key = client_ip or "unknown"
