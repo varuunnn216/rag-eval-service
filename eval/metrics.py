@@ -28,6 +28,15 @@ def _token_supported(token: str, pool: set[str]) -> bool:
     return any(p.startswith(token[:4]) for p in pool if not p.isdigit())
 
 
+def _contains_phrase(text: str, phrase: str) -> bool:
+    """
+    True if `phrase` occurs in `text` without being glued to a longer word or
+    number, so "12 days" is not found inside "112 days".
+    """
+    pattern = r"(?<![a-z0-9_])" + re.escape(phrase) + r"(?![a-z0-9_])"
+    return re.search(pattern, text) is not None
+
+
 def _top_k(retrieved_ids: Sequence[str], k: int) -> Sequence[str]:
     """Top-`k` slice that rejects negative `k` (a negative slice would count from the end)."""
     if k < 0:
@@ -108,7 +117,7 @@ def fact_coverage_score(
     matched = 0
     for fact in key_facts:
         f_low = fact.lower()
-        if f_low in ans_lower:
+        if _contains_phrase(ans_lower, f_low):
             matched += 1
             continue
         f_tokens = [t for t in _TOKEN_RE.findall(f_low) if t not in _STOPWORDS]

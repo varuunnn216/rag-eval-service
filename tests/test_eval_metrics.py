@@ -112,6 +112,20 @@ class TestNumericTokenMatching(unittest.TestCase):
             1.0,
         )
 
+    def test_fact_coverage_whole_phrase_must_not_be_part_of_a_longer_number(self) -> None:
+        self.assertEqual(
+            fact_coverage_score("Refunds take 112 days.", ["12 days"], should_abstain=False, abstained=False),
+            0.0,
+        )
+        self.assertEqual(
+            fact_coverage_score("Version 2.10 shipped.", ["2.1"], should_abstain=False, abstained=False),
+            0.0,
+        )
+        self.assertEqual(
+            fact_coverage_score("It took (12 days).", ["12 days"], should_abstain=False, abstained=False),
+            1.0,
+        )
+
     def test_fact_coverage_still_prefix_matches_words(self) -> None:
         self.assertEqual(
             fact_coverage_score("The table is indexed nightly.", ["indexing"], should_abstain=False, abstained=False),
