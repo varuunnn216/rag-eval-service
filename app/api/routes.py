@@ -455,8 +455,11 @@ def trigger_eval_run_endpoint(
     selected = (payload or {}).get("config")
     question_set = str((payload or {}).get("question_set") or "golden_only")
     doc_id = (payload or {}).get("doc_id") or None
-    return run_evaluation_suite(
-        selected_config=selected,
-        question_set=question_set,
-        doc_id=doc_id,
-    )
+    try:
+        return run_evaluation_suite(
+            selected_config=selected,
+            question_set=question_set,
+            doc_id=doc_id,
+        )
+    except ValueError as exc:
+        raise HTTPException(status_code=400, detail=str(exc)) from exc

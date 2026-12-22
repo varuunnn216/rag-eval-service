@@ -377,6 +377,14 @@ def run_evaluation_suite(
     """Execute the full or single-config ablation evaluation suite and write JSON + Markdown reports."""
     from eval.question_bank import get_eval_questions
 
+    if selected_config:
+        configs_to_run = [cfg for cfg in ABLATION_CONFIGS if cfg["name"] == selected_config]
+        if not configs_to_run:
+            known = ", ".join(cfg["name"] for cfg in ABLATION_CONFIGS)
+            raise ValueError(f"Unknown eval config {selected_config!r}; expected one of: {known}")
+    else:
+        configs_to_run = list(ABLATION_CONFIGS)
+
     settings = get_settings()
     dataset = get_eval_questions(question_set=question_set, doc_id=doc_id)
 
@@ -400,12 +408,6 @@ def run_evaluation_suite(
             existing_runs = {}
 
     ablation_runs: Dict[str, Dict[str, Any]] = dict(existing_runs)
-    configs_to_run = [
-        cfg for cfg in ABLATION_CONFIGS if not selected_config or cfg["name"] == selected_config
-    ]
-    if not configs_to_run:
-        configs_to_run = ABLATION_CONFIGS
-
     for cfg in configs_to_run:
         res = evaluate_configuration(
             dataset=dataset,
