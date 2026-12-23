@@ -19,11 +19,13 @@ def _token_supported(token: str, pool: set[str]) -> bool:
     """
     True if `token` appears in `pool`, allowing a 4-char prefix match for words
     (so "indexes" supports "indexing"). Numbers must match exactly: "12" is not
-    supported by "120", and "2048" is not supported by "20".
+    supported by "120", and "2048" is not supported by "20". Tokens containing a
+    digit ("5g", "v2", "2gb") and very short words ("no", "x") must also match
+    exactly, otherwise "5ghz" would support "5g" and "not" would support "no".
     """
     if token in pool:
         return True
-    if token.isdigit():
+    if len(token) < 3 or not token.isalpha():
         return False
     return any(p.startswith(token[:4]) for p in pool if not p.isdigit())
 

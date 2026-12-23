@@ -3,6 +3,7 @@
 All notable documentation and repository updates to `rag-eval-service` are documented in this file.
 
 ## Unreleased
+- `fact_coverage_score` / `faithfulness_score` no longer prefix-match short words or tokens containing digits, so "not" no longer credits "no" and "5ghz" no longer credits "5g".
 - `POST /api/v1/eval/run` with an unknown `config` now returns a 400 listing the valid configs instead of silently re-running all four ablations.
 - `fact_coverage_score` no longer credits a key fact that only appears inside a longer number (e.g. "12 days" inside "112 days").
 - Chunker no longer treats `#` lines inside fenced code blocks as headings; the IP/login rate limiters share one implementation, and a non-ASCII digit `DEMO_DAILY_*_CAP` value (e.g. `²`) falls back to the default instead of raising.
