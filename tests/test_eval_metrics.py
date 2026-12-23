@@ -141,5 +141,24 @@ class TestNumericTokenMatching(unittest.TestCase):
         self.assertEqual(exact, 1.0)
 
 
+class TestShortAndAlphanumericTokenMatching(unittest.TestCase):
+    def _score(self, answer: str, fact: str) -> float:
+        return fact_coverage_score(answer, [fact], should_abstain=False, abstained=False)
+
+    def test_short_word_is_not_prefix_matched(self) -> None:
+        # "no" must not be supported by "not" (that would invert the fact).
+        self.assertEqual(self._score("Pets are not allowed.", "no pets"), 0.0)
+        self.assertEqual(self._score("Pets: no, never.", "no pets"), 1.0)
+
+    def test_alphanumeric_tokens_must_match_exactly(self) -> None:
+        self.assertEqual(self._score("Supports the 5ghz band.", "5g"), 0.0)
+        self.assertEqual(self._score("Runs on v20 firmware.", "v2 firmware"), 0.0)
+        self.assertEqual(self._score("Needs 2gbps uplink.", "2gb"), 0.0)
+        self.assertEqual(self._score("Runs on v2 firmware.", "v2 firmware"), 1.0)
+
+    def test_three_letter_words_still_prefix_match(self) -> None:
+        self.assertEqual(self._score("Set the maximum to ten.", "max"), 1.0)
+
+
 if __name__ == "__main__":
     unittest.main()
