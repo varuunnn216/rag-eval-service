@@ -67,7 +67,7 @@ def normalize_document_fields(
 
 
 try:
-    from pydantic import BaseModel, Field, model_validator
+    from pydantic import BaseModel, Field, field_validator, model_validator
 
     class _BaseSchema(BaseModel):
         def clone(self) -> Any:
@@ -152,6 +152,12 @@ try:
         document_ids: Optional[List[str]] = Field(default=None, description="Optional document ID filter")
         min_sparse_score: Optional[float] = Field(default=None, description="Optional minimum sparse score")
 
+        @field_validator("query", mode="before")
+        @classmethod
+        def _strip_query(cls, value: Any) -> Any:
+            # Strip before the min_length check so "   " is rejected rather than searched.
+            return value.strip() if isinstance(value, str) else value
+
     class SearchResponse(_BaseSchema):
         """Search response containing ranked chunks and latency breakdown."""
 
@@ -190,6 +196,12 @@ try:
         rerank_max_chunks: Optional[int] = Field(default=None)
         llm_model: Optional[str] = Field(default=None)
         temperature: Optional[float] = Field(default=None)
+
+        @field_validator("question", mode="before")
+        @classmethod
+        def _strip_question(cls, value: Any) -> Any:
+            # Strip before the min_length check so "   " is rejected instead of reaching the LLM.
+            return value.strip() if isinstance(value, str) else value
 
     class AskResponse(_BaseSchema):
         """Grounded answer with claim-verified inline citations and retrieved context."""
