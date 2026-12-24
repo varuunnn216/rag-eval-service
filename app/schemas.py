@@ -12,13 +12,22 @@ _H1_RE = re.compile(r"^#\s+(.+?)\s*$", re.MULTILINE)
 
 
 def extract_h1_title(content: str) -> str:
-    """Extract the first top-level Markdown H1 (`# Heading`) from content, if present."""
+    """
+    Extract the first top-level Markdown H1 (`# Heading`) from content, if present.
+
+    `#` lines inside fenced code blocks (e.g. shell comments) are skipped, so a
+    document whose first `# ...` line is `# install deps` in a code sample does
+    not get that comment as its title.
+    """
     if not content:
         return ""
-    m = _H1_RE.search(content)
-    if not m:
-        return ""
-    return m.group(1).strip()
+    from app.ingestion.chunker import _fenced_code_spans
+
+    fences = _fenced_code_spans(content)
+    for m in _H1_RE.finditer(content):
+        if not any(start <= m.start() < end for start, end in fences):
+            return m.group(1).strip()
+    return ""
 
 
 def normalize_document_fields(
