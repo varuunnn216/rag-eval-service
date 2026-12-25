@@ -31,5 +31,34 @@ class RequestTextValidationTests(unittest.TestCase):
             SearchRequest(query=" \n\t ")
 
 
+@unittest.skipUnless(HAS_PYDANTIC, "pydantic not installed")
+class AskOverrideBoundsTests(unittest.TestCase):
+    def test_in_range_overrides_accepted(self):
+        req = AskRequest(
+            question="what is RRF?",
+            rerank_min_score=0.0,
+            rerank_relative_factor=1.0,
+            rerank_max_chunks=1,
+            temperature=0.7,
+        )
+        self.assertEqual(req.rerank_max_chunks, 1)
+        self.assertEqual(req.rerank_relative_factor, 1.0)
+
+    def test_out_of_range_overrides_rejected(self):
+        bad = [
+            {"rerank_max_chunks": 0},
+            {"rerank_max_chunks": -2},
+            {"rerank_relative_factor": 0.0},
+            {"rerank_relative_factor": 1.5},
+            {"rerank_min_score": -0.1},
+            {"rerank_min_score": float("nan")},
+            {"temperature": -1.0},
+            {"temperature": float("inf")},
+        ]
+        for override in bad:
+            with self.subTest(override=override), self.assertRaises(pydantic.ValidationError):
+                AskRequest(question="what is RRF?", **override)
+
+
 if __name__ == "__main__":
     unittest.main()

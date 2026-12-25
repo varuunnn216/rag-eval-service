@@ -191,11 +191,13 @@ try:
         query_expansion: bool = Field(default=True)
         document_ids: Optional[List[str]] = Field(default=None)
         scope_mode: Literal["all", "sample", "mine"] = Field(default="all")
-        rerank_min_score: Optional[float] = Field(default=None)
-        rerank_relative_factor: Optional[float] = Field(default=None)
-        rerank_max_chunks: Optional[int] = Field(default=None)
+        # Overrides use the same ranges Settings.validate() enforces for the env defaults,
+        # so a request can't e.g. ask for a negative chunk cap or a relative factor of 0.
+        rerank_min_score: Optional[float] = Field(default=None, ge=0.0, le=1.0, allow_inf_nan=False)
+        rerank_relative_factor: Optional[float] = Field(default=None, gt=0.0, le=1.0, allow_inf_nan=False)
+        rerank_max_chunks: Optional[int] = Field(default=None, ge=1, le=20)
         llm_model: Optional[str] = Field(default=None)
-        temperature: Optional[float] = Field(default=None)
+        temperature: Optional[float] = Field(default=None, ge=0.0, le=2.0, allow_inf_nan=False)
 
         @field_validator("question", mode="before")
         @classmethod
