@@ -61,6 +61,16 @@ def _env_bool(name: str, default: bool) -> bool:
     )
 
 
+def env_flag(name: str) -> bool:
+    """Return True when an opt-in switch env var is set to a truthy value.
+
+    Accepts the same truthy spellings as the boolean settings (``1``, ``true``,
+    ``yes``, ``on``), case-insensitively and ignoring surrounding whitespace.
+    Anything else, including unset or blank, counts as off.
+    """
+    return os.getenv(name, "").strip().lower() in _TRUE_VALUES
+
+
 @dataclass
 class Settings:
     """Application configuration loaded from environment variables or .env file."""

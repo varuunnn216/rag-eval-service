@@ -79,5 +79,23 @@ class TestConfigFromEnv(unittest.TestCase):
         self.assertEqual(s.rerank_abstain_score, 0.4)
 
 
+class TestEnvFlag(unittest.TestCase):
+    def test_truthy_spellings_enable_the_switch(self) -> None:
+        from app.config import env_flag
+
+        for raw in ("1", "true", "YES", "on", " On "):
+            with self.subTest(raw=raw), mock.patch.dict(os.environ, {"DISABLE_GEMINI_RERANKER": raw}):
+                self.assertTrue(env_flag("DISABLE_GEMINI_RERANKER"))
+
+    def test_other_values_leave_the_switch_off(self) -> None:
+        from app.config import env_flag
+
+        for raw in ("", "0", "off", "no", "maybe"):
+            with self.subTest(raw=raw), mock.patch.dict(os.environ, {"DISABLE_GEMINI_RERANKER": raw}):
+                self.assertFalse(env_flag("DISABLE_GEMINI_RERANKER"))
+        with mock.patch.dict(os.environ, {}, clear=True):
+            self.assertFalse(env_flag("DISABLE_GEMINI_RERANKER"))
+
+
 if __name__ == "__main__":
     unittest.main()

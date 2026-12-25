@@ -3,6 +3,7 @@
 All notable documentation and repository updates to `rag-eval-service` are documented in this file.
 
 ## Unreleased
+- `DISABLE_NEURAL_RERANKER`, `DISABLE_GEMINI_RERANKER` and `DISABLE_GEMINI_EMBEDDINGS` now accept `on` and ignore surrounding whitespace, matching the boolean settings, instead of silently staying off.
 - `/ask` and `/search` now strip surrounding whitespace from the question/query and reject whitespace-only input with a 422 instead of running retrieval and the LLM on it.
 - Document title fallback no longer picks up a `# ...` comment inside a fenced code block as the H1 title.
 - `fact_coverage_score` / `faithfulness_score` no longer prefix-match short words or tokens containing digits, so "not" no longer credits "no" and "5ghz" no longer credits "5g".

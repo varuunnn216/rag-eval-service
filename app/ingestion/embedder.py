@@ -4,12 +4,11 @@ import hashlib
 import json
 import logging
 import math
-import os
 import re
 import urllib.request
 from typing import Dict, List, Tuple
 
-from app.config import get_settings
+from app.config import env_flag, get_settings
 
 logger = logging.getLogger(__name__)
 
@@ -111,7 +110,7 @@ class EmbeddingService:
         self.model = self.settings.embedding_model
 
     def _has_real_api_key(self) -> bool:
-        if os.getenv("DISABLE_GEMINI_EMBEDDINGS", "").lower() in ("1", "true", "yes"):
+        if env_flag("DISABLE_GEMINI_EMBEDDINGS"):
             return False
         key = (self.settings.gemini_api_key or "").strip()
         return bool(key and key != "your_gemini_api_key_here")

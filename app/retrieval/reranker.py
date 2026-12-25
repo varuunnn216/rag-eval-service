@@ -3,12 +3,11 @@ from __future__ import annotations
 import json
 import logging
 import math
-import os
 import re
 import urllib.request
 from typing import Any, Dict, List, Optional, Tuple
 
-from app.config import get_settings
+from app.config import env_flag, get_settings
 from app.ingestion.chunker import format_contextual_chunk_text
 from app.retrieval.query_expansion import get_synonym_stems
 from app.schemas import RetrievedChunk
@@ -36,7 +35,7 @@ def _get_cross_encoder(model_name: str) -> Optional[Any]:
         return None
     if _cross_encoder_instance is not None:
         return _cross_encoder_instance
-    if os.getenv("DISABLE_NEURAL_RERANKER", "").lower() in ("1", "true", "yes"):
+    if env_flag("DISABLE_NEURAL_RERANKER"):
         _cross_encoder_failed = True
         return None
 
@@ -199,9 +198,9 @@ def _gemini_semantic_rerank(
     Use Gemini Flash as a semantic cross-encoder fallback when local CrossEncoder
     is unavailable. Returns {chunk_id: score in [0.0, 1.0]} or None on failure.
     """
-    if os.getenv("DISABLE_NEURAL_RERANKER", "").lower() in ("1", "true", "yes"):
+    if env_flag("DISABLE_NEURAL_RERANKER"):
         return None
-    if os.getenv("DISABLE_GEMINI_RERANKER", "").lower() in ("1", "true", "yes"):
+    if env_flag("DISABLE_GEMINI_RERANKER"):
         return None
     key = (getattr(settings, "gemini_api_key", "") or "").strip()
     if not key or key == "your_gemini_api_key_here":
