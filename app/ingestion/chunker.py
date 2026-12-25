@@ -19,6 +19,7 @@ class ChunkData:
 
 
 _HEADING_RE = re.compile(r"^(#{1,6})\s+(.+?)\s*$", re.MULTILINE)
+_ATX_CLOSING_RE = re.compile(r"(?:^|\s+)#+$")
 _WORD_RE = re.compile(r"\S+")
 _FENCE_RE = re.compile(r"^[ ]{0,3}(`{3,}|~{3,})", re.MULTILINE)
 _TABLE_SEP_RE = re.compile(r"^\s*\|?(?:\s*:?-{2,}:?\s*\|)+\s*(?::?-{2,}:?\s*\|?)?$")
@@ -146,6 +147,15 @@ def _fenced_code_spans(content: str) -> List[Tuple[int, int]]:
     return spans
 
 
+def strip_atx_closing_sequence(heading_text: str) -> str:
+    """Drop an optional ATX closing sequence, so ``# Title #`` yields ``Title``.
+
+    Per CommonMark the trailing ``#`` run only counts as a closing sequence when it
+    is preceded by whitespace (or is the whole heading); ``# C#`` keeps its ``#``.
+    """
+    return _ATX_CLOSING_RE.sub("", heading_text.strip()).strip()
+
+
 def _split_into_sections(content: str) -> List[Tuple[str, str, int, int]]:
     """Split markdown text into (heading_hierarchy, section_body, char_start, char_end).
 
@@ -175,7 +185,7 @@ def _split_into_sections(content: str) -> List[Tuple[str, str, int, int]]:
 
     for i, match in enumerate(matches):
         level = len(match.group(1))
-        heading_text = match.group(2).strip()
+        heading_text = strip_atx_closing_sequence(match.group(2))
         heading_stack[level] = heading_text
         # Clear deeper heading levels
         for deeper in [k for k in heading_stack if k > level]:

@@ -21,12 +21,14 @@ def extract_h1_title(content: str) -> str:
     """
     if not content:
         return ""
-    from app.ingestion.chunker import _fenced_code_spans
+    from app.ingestion.chunker import _fenced_code_spans, strip_atx_closing_sequence
 
     fences = _fenced_code_spans(content)
     for m in _H1_RE.finditer(content):
         if not any(start <= m.start() < end for start, end in fences):
-            return m.group(1).strip()
+            title = strip_atx_closing_sequence(m.group(1))
+            if title:
+                return title
     return ""
 
 

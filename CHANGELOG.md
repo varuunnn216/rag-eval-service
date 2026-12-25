@@ -3,6 +3,7 @@
 All notable documentation and repository updates to `rag-eval-service` are documented in this file.
 
 ## Unreleased
+- Markdown headings written with an ATX closing sequence (`# Title #`) no longer keep the trailing `#`s in document titles or chunk heading paths; a `#` that is part of the text (`C#`) is kept.
 - `/ask` now rejects out-of-range pipeline overrides (`rerank_max_chunks` < 1, `rerank_relative_factor` outside (0, 1], `rerank_min_score` outside [0, 1], `temperature` outside [0, 2], NaN/inf) with a 422, matching the env-setting limits.
 - `DISABLE_NEURAL_RERANKER`, `DISABLE_GEMINI_RERANKER` and `DISABLE_GEMINI_EMBEDDINGS` now accept `on` and ignore surrounding whitespace, matching the boolean settings, instead of silently staying off.
 - `/ask` and `/search` now strip surrounding whitespace from the question/query and reject whitespace-only input with a 422 instead of running retrieval and the LLM on it.
