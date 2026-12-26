@@ -49,3 +49,44 @@ class BulkUpdateStatusTests(unittest.TestCase):
 
 if __name__ == "__main__":
     unittest.main()
+
+
+class AddManualQuestionTests(unittest.TestCase):
+    def setUp(self) -> None:
+        self.synthetic = [{"id": "syn_1", "status": "draft", "question": "Existing?"}]
+        self.golden = [{"id": "q01", "status": "approved", "question": "Golden?"}]
+        patches = [
+            patch.object(question_bank, "load_synthetic_questions", side_effect=lambda: list(self.synthetic)),
+            patch.object(question_bank, "load_golden_questions", side_effect=lambda: list(self.golden)),
+            patch.object(question_bank, "_resolve_chunk_lookup", return_value={}),
+            patch.object(question_bank, "_save_synthetic_questions"),
+        ]
+        started = [p.start() for p in patches]
+        self.save = started[-1]
+        for p in patches:
+            self.addCleanup(p.stop)
+
+    def test_blank_question_is_rejected(self) -> None:
+        for blank in ("", "   ", None):
+            with self.subTest(question=blank):
+                with self.assertRaises(ValueError):
+                    question_bank.add_manual_question({"question": blank})
+        self.save.assert_not_called()
+
+    def test_duplicate_id_is_rejected(self) -> None:
+        for taken in ("q01", "syn_1", " syn_1 "):
+            with self.subTest(id=taken):
+                with self.assertRaises(ValueError) as ctx:
+                    question_bank.add_manual_question({"id": taken, "question": "New question?"})
+                self.assertIn(taken.strip(), str(ctx.exception))
+        self.save.assert_not_called()
+
+    def test_valid_question_is_saved_with_requested_id(self) -> None:
+        rec = question_bank.add_manual_question({"id": " manual_1 ", "question": " How long is the warranty? "})
+        self.assertEqual(rec["id"], "manual_1")
+        self.assertEqual(rec["question"], "How long is the warranty?")
+        self.save.assert_called_once()
+
+    def test_generated_id_when_none_supplied(self) -> None:
+        rec = question_bank.add_manual_question({"question": "What is RRF?"})
+        self.assertTrue(rec["id"].startswith("syn_"))

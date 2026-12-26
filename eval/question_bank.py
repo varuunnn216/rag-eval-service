@@ -231,6 +231,18 @@ def add_synthetic_questions(items: List[Dict[str, Any]]) -> List[Dict[str, Any]]
 
 
 def add_manual_question(payload: Dict[str, Any]) -> Dict[str, Any]:
+    """
+    Add a hand-written question to the synthetic bank.
+
+    Raises ValueError if the question text is blank or if a caller-supplied `id`
+    is already used by a golden or synthetic question (a duplicate id would make
+    update/delete act on the wrong record).
+    """
+    if not str(payload.get("question") or "").strip():
+        raise ValueError("question must not be empty")
+    requested_id = str(payload.get("id") or "").strip()
+    if requested_id and any(q.get("id") == requested_id for q in load_all_questions()):
+        raise ValueError(f"A question with id {requested_id!r} already exists")
     q_type = str(payload.get("type") or "single_chunk")
     if q_type not in VALID_TYPES:
         q_type = "single_chunk"
@@ -254,7 +266,7 @@ def add_manual_question(payload: Dict[str, Any]) -> Dict[str, Any]:
 
     record = normalize_question_record(
         {
-            "id": payload.get("id") or f"syn_{uuid.uuid4().hex[:8]}",
+            "id": requested_id or f"syn_{uuid.uuid4().hex[:8]}",
             "question": payload.get("question", ""),
             "type": q_type,
             "expected_document_id": doc_id,

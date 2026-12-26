@@ -599,7 +599,11 @@ class RAGWebRequestHandler(BaseHTTPRequestHandler):
                 if not _is_admin_authorized(self.headers):
                     self._send_json({"detail": "Read-only in DEMO_MODE (admin token required)"}, status=401)
                     return
-                rec = add_manual_question(body)
+                try:
+                    rec = add_manual_question(body)
+                except ValueError as exc:
+                    self._send_json({"detail": str(exc)}, status=400)
+                    return
                 self._send_json(rec, status=201)
                 return
 

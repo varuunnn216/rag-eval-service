@@ -378,7 +378,10 @@ def list_eval_questions_endpoint() -> Dict[str, Any]:
 @router.post("/eval/questions", status_code=201)
 def create_eval_question_endpoint(request: Request, payload: Dict[str, Any] = Body(...)) -> Dict[str, Any]:
     _require_admin(request)
-    return add_manual_question(payload)
+    try:
+        return add_manual_question(payload)
+    except ValueError as exc:
+        raise HTTPException(status_code=400, detail=str(exc)) from exc
 
 
 @router.post("/eval/questions/bulk")
