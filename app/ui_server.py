@@ -73,6 +73,7 @@ from eval.question_generator import (
     generate_questions_for_document,
     get_generation_job,
     list_generation_jobs,
+    parse_per_chunk,
     start_generation_job,
 )
 from eval.runner import run_evaluation_suite
@@ -576,7 +577,11 @@ class RAGWebRequestHandler(BaseHTTPRequestHandler):
                 if not doc_id:
                     self._send_json({"detail": "doc_id is required"}, status=400)
                     return
-                per_chunk = int(body.get("per_chunk", 2))
+                try:
+                    per_chunk = parse_per_chunk(body.get("per_chunk"))
+                except ValueError as exc:
+                    self._send_json({"detail": str(exc)}, status=400)
+                    return
                 include_unans = bool(body.get("include_unanswerable", True))
                 if body.get("sync"):
                     res = generate_questions_for_document(

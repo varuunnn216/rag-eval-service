@@ -35,6 +35,35 @@ _STOPWORDS = {
 }
 
 _JOBS_LOCK = threading.Lock()
+
+MAX_PER_CHUNK = 10
+
+
+def parse_per_chunk(value: Any, default: int = 2) -> int:
+    """
+    Validate the `per_chunk` field of a generation request.
+
+    Accepts an int or an integer string in [1, MAX_PER_CHUNK]; `None` means the
+    default. Raises ValueError with a readable message for anything else (bools,
+    floats like 2.5, "abc", 0, negatives), so the API can answer 400 instead of
+    crashing with a 500 or silently generating nothing.
+    """
+    if value is None:
+        return default
+    if isinstance(value, bool):
+        raise ValueError("per_chunk must be an integer")
+    if isinstance(value, str):
+        value = value.strip()
+        if not re.fullmatch(r"[+-]?[0-9]+", value):
+            raise ValueError(f"per_chunk must be an integer, got {value!r}")
+        parsed = int(value)
+    elif isinstance(value, int):
+        parsed = value
+    else:
+        raise ValueError(f"per_chunk must be an integer, got {value!r}")
+    if not 1 <= parsed <= MAX_PER_CHUNK:
+        raise ValueError(f"per_chunk must be between 1 and {MAX_PER_CHUNK}, got {parsed}")
+    return parsed
 _GENERATION_JOBS: Dict[str, Dict[str, Any]] = {}
 
 

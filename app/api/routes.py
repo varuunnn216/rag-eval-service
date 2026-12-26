@@ -59,6 +59,7 @@ from eval.question_generator import (
     generate_questions_for_document,
     get_generation_job,
     list_generation_jobs,
+    parse_per_chunk,
     start_generation_job,
 )
 from eval.runner import run_evaluation_suite
@@ -416,7 +417,10 @@ def generate_eval_questions_endpoint(request: Request, payload: Dict[str, Any] =
     doc_id = str(payload.get("doc_id") or "")
     if not doc_id:
         raise HTTPException(status_code=400, detail="doc_id is required")
-    per_chunk = int(payload.get("per_chunk", 2))
+    try:
+        per_chunk = parse_per_chunk(payload.get("per_chunk"))
+    except ValueError as exc:
+        raise HTTPException(status_code=400, detail=str(exc)) from exc
     include_unans = bool(payload.get("include_unanswerable", True))
     if payload.get("sync"):
         return generate_questions_for_document(
