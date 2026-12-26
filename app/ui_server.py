@@ -609,7 +609,11 @@ class RAGWebRequestHandler(BaseHTTPRequestHandler):
                     return
                 qids = [str(x) for x in (body.get("ids") or [])]
                 new_status = str(body.get("status") or "approved")
-                count = bulk_update_status(qids, new_status)
+                try:
+                    count = bulk_update_status(qids, new_status)
+                except ValueError as exc:
+                    self._send_json({"detail": str(exc)}, status=400)
+                    return
                 self._send_json({"updated": count, "status": new_status})
                 return
 

@@ -386,7 +386,10 @@ def bulk_update_eval_questions_endpoint(request: Request, payload: Dict[str, Any
     _require_admin(request)
     qids = [str(x) for x in (payload.get("ids") or [])]
     new_status = str(payload.get("status") or "approved")
-    count = bulk_update_status(qids, new_status)
+    try:
+        count = bulk_update_status(qids, new_status)
+    except ValueError as exc:
+        raise HTTPException(status_code=400, detail=str(exc)) from exc
     return {"updated": count, "status": new_status}
 
 

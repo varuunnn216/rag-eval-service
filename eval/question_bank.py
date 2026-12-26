@@ -330,8 +330,16 @@ def update_question(qid: str, patch: Dict[str, Any]) -> Optional[Dict[str, Any]]
 
 
 def bulk_update_status(qids: List[str], status: str) -> int:
+    """
+    Set `status` on every question in `qids` and return how many were updated.
+
+    Raises ValueError for an unknown status, so a typo such as "aproved" is
+    reported to the caller instead of looking like "0 questions matched".
+    """
     if status not in VALID_STATUSES:
-        return 0
+        raise ValueError(
+            f"Unknown status {status!r}; expected one of: {', '.join(VALID_STATUSES)}"
+        )
     target_ids = set(qids)
     updated_count = 0
 
