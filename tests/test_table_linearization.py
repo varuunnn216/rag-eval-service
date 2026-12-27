@@ -22,6 +22,15 @@ class TestTableLinearization(unittest.TestCase):
         self.assertIn("Metric: Recall@5. Dense: 94.9%. Hybrid: 100.0%.", out)
         self.assertIn("Metric: MRR@5. Dense: 0.864.", out)
 
+    def test_escaped_pipes_stay_inside_their_cell(self) -> None:
+        md = (
+            "| Operator | Meaning |\n"
+            "| --- | --- |\n"
+            "| a \\|\\| b | logical or |\n"
+        )
+        out = linearize_tables(md)
+        self.assertIn("Operator: a || b. Meaning: logical or.", out)
+
     def test_format_contextual_chunk_text_deduplicates_matching_title(self) -> None:
         formatted = format_contextual_chunk_text(
             document_title="pgvector Guide",

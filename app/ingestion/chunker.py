@@ -37,13 +37,20 @@ def _is_markdown_table(text: str) -> bool:
     return _is_pipe_row(lines[0]) and bool(_TABLE_SEP_RE.match(lines[1]))
 
 
+_UNESCAPED_PIPE_RE = re.compile(r"(?<!\\)\|")
+
+
 def _parse_pipe_cells(line: str) -> List[str]:
+    """
+    Split a Markdown table row into cells. An escaped pipe (``\\|``) is part of
+    the cell text, as in GitHub-flavoured Markdown, not a column separator.
+    """
     s = line.strip()
     if s.startswith("|"):
         s = s[1:]
-    if s.endswith("|"):
+    if s.endswith("|") and not s.endswith("\\|"):
         s = s[:-1]
-    return [c.strip() for c in s.split("|")]
+    return [c.strip().replace("\\|", "|") for c in _UNESCAPED_PIPE_RE.split(s)]
 
 
 def linearize_tables(text: str) -> str:
