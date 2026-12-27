@@ -39,6 +39,23 @@ class TestTableLinearization(unittest.TestCase):
         )
         self.assertEqual(prefixed, "pgvector Guide > HNSW\nDefault m is 16.")
 
+    def test_format_contextual_chunk_text_keeps_title_for_heading_sharing_a_prefix(self) -> None:
+        formatted = format_contextual_chunk_text(
+            document_title="Guide",
+            heading="Guidelines > Returns",
+            content="Thirty days.",
+            linearize=False,
+        )
+        self.assertEqual(formatted, "Guide > Guidelines > Returns\nThirty days.")
+
+        same_title_only = format_contextual_chunk_text(
+            document_title="pgvector Guide",
+            heading="pgvector guide",
+            content="Intro.",
+            linearize=False,
+        )
+        self.assertEqual(same_title_only, "pgvector guide\nIntro.")
+
 
 if __name__ == "__main__":
     unittest.main()

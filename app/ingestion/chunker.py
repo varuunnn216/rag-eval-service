@@ -103,12 +103,15 @@ def format_contextual_chunk_text(
     """
     Build contextual chunk text:
         "<doc title> > <heading path>\\n<chunk text>"
-    Avoids duplicating `document_title` when `heading` already starts with it.
+    Avoids duplicating `document_title` when the first breadcrumb segment of
+    `heading` is the title itself. A heading that merely begins with the same
+    letters ("Guidelines" under title "Guide") still gets the title prefix.
     """
     title = (document_title or "").strip()
     hd = (heading or "").strip()
     if title and hd:
-        if hd.lower().startswith(title.lower()):
+        first_segment = hd.split(" > ", 1)[0].strip()
+        if first_segment.lower() == title.lower():
             header = hd
         else:
             header = f"{title} > {hd}"

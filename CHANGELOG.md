@@ -3,6 +3,7 @@
 All notable documentation and repository updates to `rag-eval-service` are documented in this file.
 
 ## Unreleased
+- Contextual chunk text now only drops the document title when the heading's first breadcrumb segment *is* the title, so a heading like "Guidelines" under a doc titled "Guide" keeps its "Guide >" prefix.
 - `POST /api/v1/eval/questions` now rejects a blank question or an `id` that is already in use with a 400, instead of storing an empty or duplicate-id question.
 - `POST /api/v1/eval/questions/bulk` now returns a 400 naming the valid statuses when given an unknown `status` (e.g. `aproved`) instead of reporting `updated: 0`.
 - `POST /api/v1/eval/generate` now rejects a non-integer or out-of-range `per_chunk` (must be 1-10) with a 400 instead of failing with a 500 or generating nothing.
