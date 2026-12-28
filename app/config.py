@@ -159,6 +159,16 @@ class Settings:
             errors.append("RERANK_RELATIVE_FACTOR must be in (0, 1]")
         if not 0 <= self.citation_min_similarity <= 1:
             errors.append("CITATION_MIN_SIMILARITY must be in [0, 1]")
+        if not 0 <= self.rerank_min_score <= 1:
+            errors.append("RERANK_MIN_SCORE must be in [0, 1]")
+        if not 0 <= self.rerank_abstain_score <= 1:
+            errors.append("RERANK_ABSTAIN_SCORE must be in [0, 1]")
+        if self.embedding_dim <= 0:
+            errors.append("EMBEDDING_DIM must be > 0")
+        if self.min_sparse_score < 0:
+            errors.append("MIN_SPARSE_SCORE must be >= 0")
+        if self.min_chunk_tokens < 0:
+            errors.append("MIN_CHUNK_TOKENS must be >= 0")
         if errors:
             raise ValueError("Invalid configuration: " + "; ".join(errors))
         return self

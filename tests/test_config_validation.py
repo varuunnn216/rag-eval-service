@@ -24,6 +24,26 @@ class TestConfigValidation(unittest.TestCase):
         with self.assertRaisesRegex(ValueError, "cannot both be 0"):
             replace(Settings(), dense_weight=0.0, sparse_weight=0.0).validate()
 
+    def test_rerank_scores_must_be_in_unit_interval(self) -> None:
+        for field, name in (("rerank_min_score", "RERANK_MIN_SCORE"), ("rerank_abstain_score", "RERANK_ABSTAIN_SCORE")):
+            for bad in (-0.1, 1.5):
+                with self.subTest(field=field, value=bad):
+                    with self.assertRaisesRegex(ValueError, name):
+                        replace(Settings(), **{field: bad}).validate()
+            replace(Settings(), **{field: 0.0}).validate()
+            replace(Settings(), **{field: 1.0}).validate()
+
+    def test_embedding_and_floor_settings_are_checked(self) -> None:
+        cases = (
+            ({"embedding_dim": 0}, "EMBEDDING_DIM"),
+            ({"min_sparse_score": -0.01}, "MIN_SPARSE_SCORE"),
+            ({"min_chunk_tokens": -1}, "MIN_CHUNK_TOKENS"),
+        )
+        for overrides, name in cases:
+            with self.subTest(name=name):
+                with self.assertRaisesRegex(ValueError, name):
+                    replace(Settings(), **overrides).validate()
+
     def test_reports_all_errors_at_once(self) -> None:
         bad = replace(Settings(), rrf_k=0, rerank_max_chunks=0)
         with self.assertRaises(ValueError) as ctx:
