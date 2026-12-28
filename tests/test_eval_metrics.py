@@ -102,6 +102,16 @@ class TestNumericTokenMatching(unittest.TestCase):
             quote="",
         )
 
+    def test_fact_coverage_ignores_blank_key_facts(self) -> None:
+        for answer in ("It takes 12 days.", "It takes 12 days"):
+            with self.subTest(answer=answer):
+                self.assertEqual(
+                    fact_coverage_score(answer, ["", "  ", " 12 days "], should_abstain=False, abstained=False),
+                    1.0,
+                )
+        self.assertEqual(fact_coverage_score("No facts here.", ["", " "], should_abstain=False, abstained=False), 1.0)
+        self.assertEqual(fact_coverage_score("It takes 3 days.", ["", "12 days"], should_abstain=False, abstained=False), 0.0)
+
     def test_fact_coverage_does_not_match_number_by_prefix(self) -> None:
         self.assertEqual(
             fact_coverage_score("Refunds take 120 days.", ["12 days"], should_abstain=False, abstained=False),

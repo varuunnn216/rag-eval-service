@@ -106,11 +106,16 @@ def fact_coverage_score(
     - If `should_abstain` is True, returns 1.0 when `abstained` is True, else 0.0.
     - If `should_abstain` is False, returns 0.0 if `abstained` is True, else the fraction
       of ground-truth `key_facts` present in `answer`.
+
+    Blank key facts are ignored: an empty string would otherwise be "found" or
+    not depending on the answer's punctuation, and would still count against
+    the denominator.
     """
     if should_abstain:
         return 1.0 if abstained else 0.0
     if abstained:
         return 0.0
+    key_facts = [f.strip() for f in key_facts if f and f.strip()]
     if not key_facts:
         return 1.0
 
