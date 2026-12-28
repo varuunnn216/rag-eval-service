@@ -3,6 +3,7 @@
 All notable documentation and repository updates to `rag-eval-service` are documented in this file.
 
 ## Unreleased
+- `POST /api/v1/eval/questions/{id}` now returns a 400 for an unknown `status` or a blank `question` instead of storing the typo (which hid the question from approved-only eval runs) or an empty question.
 - Table linearization now treats an escaped pipe (`\|`) as cell text instead of a column break, so a cell like `a \|\| b` no longer shifts later cells under the wrong headers.
 - Contextual chunk text now only drops the document title when the heading's first breadcrumb segment *is* the title, so a heading like "Guidelines" under a doc titled "Guide" keeps its "Guide >" prefix.
 - `POST /api/v1/eval/questions` now rejects a blank question or an `id` that is already in use with a 400, instead of storing an empty or duplicate-id question.

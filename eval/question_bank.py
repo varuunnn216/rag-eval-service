@@ -292,7 +292,20 @@ def add_manual_question(payload: Dict[str, Any]) -> Dict[str, Any]:
 
 
 def update_question(qid: str, patch: Dict[str, Any]) -> Optional[Dict[str, Any]]:
-    """Update a question in either synthetic bank or golden dataset."""
+    """
+    Update a question in either synthetic bank or golden dataset.
+
+    Raises ValueError for an unknown `status` or a blank `question`, so a typo
+    such as "aproved" is reported instead of being stored on the record (where
+    it would hide the question from every approved-only eval set).
+    """
+    status = patch.get("status")
+    if status is not None and status not in VALID_STATUSES:
+        raise ValueError(
+            f"Unknown status {status!r}; expected one of: {', '.join(VALID_STATUSES)}"
+        )
+    if "question" in patch and patch["question"] is not None and not str(patch["question"]).strip():
+        raise ValueError("question must not be empty")
     lookup = _resolve_chunk_lookup()
 
     def _apply_patch(item: Dict[str, Any]) -> Dict[str, Any]:

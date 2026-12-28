@@ -90,3 +90,39 @@ class AddManualQuestionTests(unittest.TestCase):
     def test_generated_id_when_none_supplied(self) -> None:
         rec = question_bank.add_manual_question({"question": "What is RRF?"})
         self.assertTrue(rec["id"].startswith("syn_"))
+
+
+class UpdateQuestionValidationTests(unittest.TestCase):
+    def setUp(self) -> None:
+        self.synthetic = [{"id": "syn_1", "status": "draft", "question": "Existing?"}]
+        patches = [
+            patch.object(question_bank, "load_synthetic_questions", side_effect=lambda: [dict(q) for q in self.synthetic]),
+            patch.object(question_bank, "load_golden_questions", return_value=[]),
+            patch.object(question_bank, "_resolve_chunk_lookup", return_value={}),
+            patch.object(question_bank, "_save_synthetic_questions"),
+            patch.object(question_bank, "_save_golden_questions"),
+        ]
+        started = [p.start() for p in patches]
+        self.save_syn, self.save_gold = started[-2], started[-1]
+        for p in patches:
+            self.addCleanup(p.stop)
+
+    def test_unknown_status_is_rejected_without_writing(self) -> None:
+        with self.assertRaises(ValueError) as ctx:
+            question_bank.update_question("syn_1", {"status": "aproved"})
+        self.assertIn("aproved", str(ctx.exception))
+        self.save_syn.assert_not_called()
+        self.save_gold.assert_not_called()
+
+    def test_blank_question_is_rejected_without_writing(self) -> None:
+        for blank in ("", "   "):
+            with self.subTest(question=blank):
+                with self.assertRaises(ValueError):
+                    question_bank.update_question("syn_1", {"question": blank})
+        self.save_syn.assert_not_called()
+
+    def test_valid_status_update_is_saved(self) -> None:
+        rec = question_bank.update_question("syn_1", {"status": "approved", "question": None})
+        self.assertEqual(rec["status"], "approved")
+        self.assertEqual(rec["question"], "Existing?")
+        self.save_syn.assert_called_once()

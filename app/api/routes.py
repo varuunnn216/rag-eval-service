@@ -403,7 +403,10 @@ def update_eval_question_endpoint(
     payload: Dict[str, Any] = Body(...),
 ) -> Dict[str, Any]:
     _require_admin(request)
-    updated = update_question(qid, payload)
+    try:
+        updated = update_question(qid, payload)
+    except ValueError as exc:
+        raise HTTPException(status_code=400, detail=str(exc)) from exc
     if updated is None:
         raise HTTPException(status_code=404, detail=f"Question {qid} not found")
     return updated
