@@ -3,6 +3,7 @@
 All notable documentation and repository updates to `rag-eval-service` are documented in this file.
 
 ## Unreleased
+- The eval report's `p95_latency_ms` now uses a nearest-rank percentile; `round()`'s half-to-even rounding made the chosen rank flip between neighbours depending on the sample size.
 - The generated `latest_eval_report.md` heading now shows the actual number of evaluated questions instead of a hardcoded "60-Question" (the golden dataset has 72).
 - `Settings.validate` now also rejects `RERANK_MIN_SCORE` / `RERANK_ABSTAIN_SCORE` outside [0, 1] (matching the `/ask` override limits), a non-positive `EMBEDDING_DIM`, and negative `MIN_SPARSE_SCORE` / `MIN_CHUNK_TOKENS`.
 - `fact_coverage_score` now ignores blank key facts, which were credited or not depending on the answer's trailing punctuation and capped otherwise-perfect scores below 1.0.

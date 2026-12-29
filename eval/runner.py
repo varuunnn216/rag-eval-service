@@ -2,6 +2,7 @@ from __future__ import annotations
 
 import json
 import logging
+import math
 from pathlib import Path
 import re
 from typing import Any, Dict, List, Optional, Tuple
@@ -111,10 +112,17 @@ def _mean(values: List[float]) -> float:
 
 
 def _percentile(values: List[float], p: float) -> float:
+    """
+    Nearest-rank percentile: the smallest value with at least `p`% of the
+    values at or below it. Uses an explicit ceiling rather than `round()`,
+    whose round-half-to-even made the chosen rank flip between the lower and
+    upper neighbour depending on the sample size.
+    """
     if not values:
         return 0.0
     sorted_vals = sorted(values)
-    idx = min(len(sorted_vals) - 1, max(0, int(round((p / 100.0) * (len(sorted_vals) - 1)))))
+    rank = math.ceil((p / 100.0) * len(sorted_vals))
+    idx = min(len(sorted_vals) - 1, max(0, rank - 1))
     return round(sorted_vals[idx], 2)
 
 

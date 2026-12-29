@@ -63,5 +63,23 @@ class TestFormatMarkdownReport(unittest.TestCase):
         self.assertEqual(report.splitlines()[0], "# RAG Evaluation Harness Report (Golden Dataset)")
 
 
+class TestPercentile(unittest.TestCase):
+    def test_empty_is_zero(self) -> None:
+        self.assertEqual(runner._percentile([], 95.0), 0.0)
+
+    def test_median_of_even_sample_is_consistent(self) -> None:
+        # round() rounded 0.5 down to 0 but 2.5 down to 2 and 1.5 up to 2,
+        # so the median flipped between lower and upper neighbours by size.
+        self.assertEqual(runner._percentile([1.0, 2.0], 50.0), 1.0)
+        self.assertEqual(runner._percentile([1.0, 2.0, 3.0, 4.0], 50.0), 2.0)
+        self.assertEqual(runner._percentile([1.0, 2.0, 3.0, 4.0, 5.0, 6.0], 50.0), 3.0)
+
+    def test_p95_nearest_rank(self) -> None:
+        values = [float(v) for v in range(1, 21)]  # 1..20
+        self.assertEqual(runner._percentile(values, 95.0), 19.0)
+        self.assertEqual(runner._percentile(list(reversed(values)), 100.0), 20.0)
+        self.assertEqual(runner._percentile(values, 0.0), 1.0)
+
+
 if __name__ == "__main__":
     unittest.main()
