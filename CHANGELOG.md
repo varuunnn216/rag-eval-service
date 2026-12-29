@@ -3,6 +3,7 @@
 All notable documentation and repository updates to `rag-eval-service` are documented in this file.
 
 ## Unreleased
+- The generated `latest_eval_report.md` heading now shows the actual number of evaluated questions instead of a hardcoded "60-Question" (the golden dataset has 72).
 - `Settings.validate` now also rejects `RERANK_MIN_SCORE` / `RERANK_ABSTAIN_SCORE` outside [0, 1] (matching the `/ask` override limits), a non-positive `EMBEDDING_DIM`, and negative `MIN_SPARSE_SCORE` / `MIN_CHUNK_TOKENS`.
 - `fact_coverage_score` now ignores blank key facts, which were credited or not depending on the answer's trailing punctuation and capped otherwise-perfect scores below 1.0.
 - `POST /api/v1/eval/questions/{id}` now returns a 400 for an unknown `status` or a blank `question` instead of storing the typo (which hid the question from approved-only eval runs) or an empty question.

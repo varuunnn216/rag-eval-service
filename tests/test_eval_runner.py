@@ -35,5 +35,33 @@ class TestRunEvaluationSuiteConfig(unittest.TestCase):
         self.assertEqual(payload["ablation_runs"], {"sparse_only": {"stub": True}})
 
 
+def _run(total_questions: int) -> dict:
+    metrics = {
+        key: 0.5
+        for key in (
+            "recall_at_1", "recall_at_3", "recall_at_5", "mrr_at_5", "ndcg_at_5",
+            "answer_accuracy", "faithfulness", "citation_recall", "abstention_accuracy",
+            "avg_latency_ms",
+        )
+    }
+    return {"total_questions": total_questions, "metrics": metrics, "by_category": {}}
+
+
+class TestFormatMarkdownReport(unittest.TestCase):
+    def test_heading_reports_actual_question_count(self) -> None:
+        report = runner.format_markdown_report({"hybrid_rrf_rerank": _run(72)})
+        self.assertTrue(report.startswith("# RAG Evaluation Harness Report (72-Question Golden Dataset)"))
+
+    def test_heading_uses_first_run_when_rerank_config_missing(self) -> None:
+        report = runner.format_markdown_report({"sparse_only": _run(15)})
+        self.assertIn("(15-Question Golden Dataset)", report.splitlines()[0])
+
+    def test_heading_without_count_omits_number(self) -> None:
+        run = _run(0)
+        del run["total_questions"]
+        report = runner.format_markdown_report({"dense_only": run})
+        self.assertEqual(report.splitlines()[0], "# RAG Evaluation Harness Report (Golden Dataset)")
+
+
 if __name__ == "__main__":
     unittest.main()

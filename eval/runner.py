@@ -318,8 +318,15 @@ def evaluate_configuration(
 
 def format_markdown_report(ablation_runs: Dict[str, Dict[str, Any]]) -> str:
     """Format a Markdown benchmark scorecard comparing all ablation modes."""
+    primary = ablation_runs.get("hybrid_rrf_rerank") or next(iter(ablation_runs.values()))
+    question_count = primary.get("total_questions")
+    title = (
+        f"# RAG Evaluation Harness Report ({question_count}-Question Golden Dataset)"
+        if question_count
+        else "# RAG Evaluation Harness Report (Golden Dataset)"
+    )
     lines: List[str] = [
-        "# RAG Evaluation Harness Report (60-Question Golden Dataset)",
+        title,
         "",
         "## 1. Retrieval & Answer Accuracy Ablation Scorecard",
         "",
@@ -347,7 +354,6 @@ def format_markdown_report(ablation_runs: Dict[str, Dict[str, Any]]) -> str:
             f"{m.get('avg_retrieval_latency_ms', m['avg_latency_ms']):.2f} |"
         )
 
-    primary = ablation_runs.get("hybrid_rrf_rerank") or next(iter(ablation_runs.values()))
     lines.extend(
         [
             "",
