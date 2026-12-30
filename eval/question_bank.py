@@ -49,6 +49,28 @@ def _synthetic_path() -> Path:
     return get_settings().project_root / "eval" / "question_bank.json"
 
 
+def _as_str_list(value: Any, *, strict: bool = True) -> List[str]:
+    """
+    Coerce a list-of-strings field (`key_facts`, `expected_chunk_ids`) from a
+    question payload. A bare string is one item, not a sequence of characters:
+    `list("12 days")` would otherwise store ["1", "2", " ", "d", ...]. Blank and
+    None entries are dropped. Any other type raises ValueError, or yields an
+    empty list when `strict` is False (used when loading stored records, so one
+    malformed record can't break listing the whole bank).
+    """
+    if value is None:
+        return []
+    if isinstance(value, str):
+        items: List[Any] = [value]
+    elif isinstance(value, (list, tuple)):
+        items = list(value)
+    elif not strict:
+        return []
+    else:
+        raise ValueError(f"expected a string or a list of strings, got {type(value).__name__}")
+    return [str(v).strip() for v in items if v is not None and str(v).strip()]
+
+
 def _make_quote_snippet(content: str, max_len: int = 160) -> str:
     clean = " ".join((content or "").split())
     if len(clean) <= max_len:
@@ -112,7 +134,7 @@ def normalize_question_record(
     should_abstain = bool(item.get("should_abstain", q_type == "unanswerable"))
     doc_id = item.get("doc_id") if "doc_id" in item else item.get("expected_document_id")
     gold_refs = _build_gold_refs(item, lookup)
-    chunk_ids = list(item.get("expected_chunk_ids") or [])
+    chunk_ids = _as_str_list(item.get("expected_chunk_ids"), strict=False)
     if not chunk_ids and gold_refs:
         chunk_ids = [r["chunk_id"] for r in gold_refs if r.get("chunk_id")]
 
@@ -126,7 +148,7 @@ def normalize_question_record(
         "expected_chunk_ids": [] if should_abstain else chunk_ids,
         "gold_refs": [] if should_abstain else gold_refs,
         "expected_answer": str(item.get("expected_answer") or ("ABSTAIN" if should_abstain else "")),
-        "key_facts": list(item.get("key_facts") or []),
+        "key_facts": _as_str_list(item.get("key_facts"), strict=False),
         "should_abstain": should_abstain,
         "source": item.get("source") if item.get("source") in VALID_SOURCES else default_source,
         "status": item.get("status") if item.get("status") in VALID_STATUSES else default_status,
@@ -247,7 +269,8 @@ def add_manual_question(payload: Dict[str, Any]) -> Dict[str, Any]:
     if q_type not in VALID_TYPES:
         q_type = "single_chunk"
     doc_id = payload.get("doc_id") or None
-    chunk_ids = [str(c) for c in (payload.get("expected_chunk_ids") or []) if c]
+    chunk_ids = _as_str_list(payload.get("expected_chunk_ids"))
+    key_facts = _as_str_list(payload.get("key_facts"))
     lookup = _resolve_chunk_lookup()
 
     gold_refs = payload.get("gold_refs")
@@ -274,7 +297,7 @@ def add_manual_question(payload: Dict[str, Any]) -> Dict[str, Any]:
             "expected_chunk_ids": chunk_ids,
             "gold_refs": gold_refs or [],
             "expected_answer": payload.get("expected_answer", ""),
-            "key_facts": payload.get("key_facts") or [],
+            "key_facts": key_facts,
             "should_abstain": q_type == "unanswerable",
             "source": payload.get("source") or "synthetic",
             "status": payload.get("status") or "approved",
@@ -306,6 +329,10 @@ def update_question(qid: str, patch: Dict[str, Any]) -> Optional[Dict[str, Any]]
         )
     if "question" in patch and patch["question"] is not None and not str(patch["question"]).strip():
         raise ValueError("question must not be empty")
+    patch = dict(patch)
+    for list_field in ("key_facts", "expected_chunk_ids"):
+        if patch.get(list_field) is not None:
+            patch[list_field] = _as_str_list(patch[list_field])
     lookup = _resolve_chunk_lookup()
 
     def _apply_patch(item: Dict[str, Any]) -> Dict[str, Any]:
@@ -318,8 +345,8 @@ def update_question(qid: str, patch: Dict[str, Any]) -> Optional[Dict[str, Any]]
             updated["should_abstain"] = patch["type"] == "unanswerable"
         if "doc_id" in patch:
             updated["expected_document_id"] = patch["doc_id"]
-        if "expected_chunk_ids" in patch and isinstance(patch["expected_chunk_ids"], list):
-            cids = [str(c) for c in patch["expected_chunk_ids"] if c]
+        if patch.get("expected_chunk_ids") is not None:
+            cids = patch["expected_chunk_ids"]
             updated["expected_chunk_ids"] = cids
             updated["gold_refs"] = [
                 {
