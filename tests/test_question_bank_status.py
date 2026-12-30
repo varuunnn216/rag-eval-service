@@ -126,3 +126,34 @@ class UpdateQuestionValidationTests(unittest.TestCase):
         self.assertEqual(rec["status"], "approved")
         self.assertEqual(rec["question"], "Existing?")
         self.save_syn.assert_called_once()
+
+
+class BulkUpdateIdsTests(unittest.TestCase):
+    def setUp(self) -> None:
+        self.synthetic = [{"id": "syn_1", "status": "draft", "needs_review": True}]
+        patches = [
+            patch.object(question_bank, "load_synthetic_questions", side_effect=lambda: self.synthetic),
+            patch.object(question_bank, "load_golden_questions", return_value=[]),
+            patch.object(question_bank, "_save_synthetic_questions"),
+            patch.object(question_bank, "_save_golden_questions"),
+        ]
+        started = [p.start() for p in patches]
+        self.save_syn = started[2]
+        for p in patches:
+            self.addCleanup(p.stop)
+
+    def test_single_string_id_is_one_id(self) -> None:
+        self.assertEqual(question_bank.bulk_update_status("syn_1", "approved"), 1)
+        self.assertEqual(self.synthetic[0]["status"], "approved")
+
+    def test_missing_ids_update_nothing(self) -> None:
+        self.assertEqual(question_bank.bulk_update_status(None, "approved"), 0)
+        self.save_syn.assert_not_called()
+
+    def test_non_list_ids_are_rejected(self) -> None:
+        for bad in ({"id": "syn_1"}, 7):
+            with self.subTest(ids=bad):
+                with self.assertRaises(ValueError) as ctx:
+                    question_bank.bulk_update_status(bad, "approved")
+                self.assertIn("ids", str(ctx.exception))
+        self.save_syn.assert_not_called()

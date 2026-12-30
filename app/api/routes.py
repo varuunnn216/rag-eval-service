@@ -387,7 +387,7 @@ def create_eval_question_endpoint(request: Request, payload: Dict[str, Any] = Bo
 @router.post("/eval/questions/bulk")
 def bulk_update_eval_questions_endpoint(request: Request, payload: Dict[str, Any] = Body(...)) -> Dict[str, Any]:
     _require_admin(request)
-    qids = [str(x) for x in (payload.get("ids") or [])]
+    qids = payload.get("ids")
     new_status = str(payload.get("status") or "approved")
     try:
         count = bulk_update_status(qids, new_status)

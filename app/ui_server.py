@@ -611,7 +611,7 @@ class RAGWebRequestHandler(BaseHTTPRequestHandler):
                 if not _is_admin_authorized(self.headers):
                     self._send_json({"detail": "Read-only in DEMO_MODE (admin token required)"}, status=401)
                     return
-                qids = [str(x) for x in (body.get("ids") or [])]
+                qids = body.get("ids")
                 new_status = str(body.get("status") or "approved")
                 try:
                     count = bulk_update_status(qids, new_status)

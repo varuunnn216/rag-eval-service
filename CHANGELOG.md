@@ -3,6 +3,7 @@
 All notable documentation and repository updates to `rag-eval-service` are documented in this file.
 
 ## Unreleased
+- `POST /api/v1/eval/questions/bulk` now treats a single-string `ids` as one id (it was split into one-character ids and updated nothing) and returns a 400 for any other non-list value.
 - Eval questions given `key_facts` or `expected_chunk_ids` as a single string (e.g. `"12 days"`) now store it as one item instead of splitting it into characters; other non-list values are rejected with a 400.
 - The eval report's `p95_latency_ms` now uses a nearest-rank percentile; `round()`'s half-to-even rounding made the chosen rank flip between neighbours depending on the sample size.
 - The generated `latest_eval_report.md` heading now shows the actual number of evaluated questions instead of a hardcoded "60-Question" (the golden dataset has 72).
