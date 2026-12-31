@@ -263,10 +263,13 @@ class VisitorSandboxTests(unittest.TestCase):
         html = Path("app/static/index.html").read_text(encoding="utf-8")
         self.assertNotIn("fonts.googleapis.com", html)
         self.assertNotIn("fonts.gstatic.com", html)
-        self.assertIn("/static/fonts/SpaceGrotesk.woff2", html)
-        self.assertIn("/static/fonts/JetBrainsMono.woff2", html)
-        self.assertTrue(Path("app/static/fonts/SpaceGrotesk.woff2").is_file())
-        self.assertTrue(Path("app/static/fonts/JetBrainsMono.woff2").is_file())
+        css = Path("app/static/styles.css").read_text(encoding="utf-8")
+        self.assertNotIn("fonts.googleapis.com", css)
+        self.assertIn("/static/fonts/Newsreader.woff2", html)
+        self.assertIn("/static/fonts/PublicSans.woff2", html)
+        self.assertIn("/static/fonts/JetBrainsMono.woff2", css)
+        for name in ("Newsreader.woff2", "PublicSans.woff2", "JetBrainsMono.woff2"):
+            self.assertTrue(Path("app/static/fonts", name).is_file())
 
 
 if __name__ == "__main__":
