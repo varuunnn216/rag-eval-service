@@ -39,3 +39,4 @@ htmlcov/
 
 # Judge check output
 eval/reports/judge_check*
+eval/reports/judge_spot_check*
