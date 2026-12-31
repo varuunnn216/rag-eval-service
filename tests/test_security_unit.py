@@ -1,6 +1,8 @@
 """Offline unit tests for app.security helpers and sandbox guardrails."""
 
+import os
 import unittest
+from unittest import mock
 
 from app.security import (
     SANDBOX_MAX_CHUNKS_PER_SESSION,
@@ -8,6 +10,7 @@ from app.security import (
     SANDBOX_MAX_FILE_BYTES,
     create_visitor_session_id,
     create_visitor_session_value,
+    get_allowed_origins,
     verify_admin_session_value,
     parse_cookies,
     sanitize_source_label,
@@ -36,6 +39,21 @@ class TestSecurityUnit(unittest.TestCase):
             "Notes",
         )
         self.assertEqual(sanitize_source_label("public-doc.md"), "public-doc.md")
+
+    def test_allowed_origins_normalises_env_value(self) -> None:
+        env = {"ALLOWED_ORIGINS": " https://app.example/ , *, https://app.example,http://localhost:3000/ "}
+        with mock.patch.dict(os.environ, env):
+            self.assertEqual(
+                get_allowed_origins(),
+                ["https://app.example", "http://localhost:3000"],
+            )
+
+    def test_allowed_origins_falls_back_when_nothing_usable(self) -> None:
+        for raw in ("", "   ", "*", " , * ,/"):
+            with self.subTest(raw=raw), mock.patch.dict(os.environ, {"ALLOWED_ORIGINS": raw}):
+                origins = get_allowed_origins()
+                self.assertIn("https://rag-eval-service.vercel.app", origins)
+                self.assertNotIn("*", origins)
 
     def test_parse_cookies_handles_empty_and_equals_in_value(self) -> None:
         self.assertEqual(parse_cookies(None), {})

@@ -319,15 +319,29 @@ def validate_sandbox_upload(
     return True, ""
 
 
+_DEFAULT_ALLOWED_ORIGINS = (
+    "https://rag-eval-service.vercel.app",
+    "http://127.0.0.1:8000",
+    "http://localhost:8000",
+)
+
+
 def get_allowed_origins() -> List[str]:
+    """
+    CORS origins from comma-separated `ALLOWED_ORIGINS`.
+
+    Trailing slashes are dropped because a browser's `Origin` header never has
+    one, so "https://app.example/" would otherwise never match. `*` is ignored
+    (credentials are allowed), duplicates are removed, and if nothing usable is
+    left the defaults are used instead of an empty list that blocks every origin.
+    """
     raw = os.getenv("ALLOWED_ORIGINS", "").strip()
-    if raw:
-        return [o.strip() for o in raw.split(",") if o.strip() and o.strip() != "*"]
-    return [
-        "https://rag-eval-service.vercel.app",
-        "http://127.0.0.1:8000",
-        "http://localhost:8000",
-    ]
+    origins: List[str] = []
+    for item in raw.split(","):
+        origin = item.strip().rstrip("/")
+        if origin and origin != "*" and origin not in origins:
+            origins.append(origin)
+    return origins or list(_DEFAULT_ALLOWED_ORIGINS)
 
 
 def sanitize_source_label(source: str, title: str = "") -> str:
