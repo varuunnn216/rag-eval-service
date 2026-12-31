@@ -2,1352 +2,673 @@
 <html lang="en">
 <head>
   <meta charset="UTF-8" />
-  <meta name="viewport" content="width=device-width, initial-scale=1.0" />
+  <meta name="viewport" content="width=device-width, initial-scale=1" />
   <title>RAG Workbench</title>
+  <meta name="description" content="Ask questions about your documents. Every sentence in the answer links to the passage it came from, and when the documents don’t say, it doesn’t answer." />
+  <meta name="theme-color" content="#F6F7F5" />
   <link rel="icon" type="image/svg+xml" href="/static/favicon.svg" />
-  <link rel="preload" as="font" type="font/woff2" href="/static/fonts/SpaceGrotesk.woff2" crossorigin />
-  <link rel="preload" as="font" type="font/woff2" href="/static/fonts/JetBrainsMono.woff2" crossorigin />
-  <link rel="preload" as="font" type="font/woff2" href="/static/fonts/SpaceMono-400.woff2" crossorigin />
-  <link rel="stylesheet" href="/static/styles.css?v=3" />
+  <link rel="preload" as="font" type="font/woff2" href="/static/fonts/Newsreader.woff2" crossorigin />
+  <link rel="preload" as="font" type="font/woff2" href="/static/fonts/PublicSans.woff2" crossorigin />
+  <link rel="stylesheet" href="/static/styles.css?v=6" />
 </head>
 <body>
-  <!-- Official React Bits Prism 3D Spectral Shader + Warm Perlin Waves Backdrop -->
-  <div id="reactbits-prism" class="prism-backdrop" aria-hidden="true">
-    <canvas class="prism-canvas"></canvas>
-    <canvas class="waves-canvas" id="reactbits-waves-canvas"></canvas>
-    <div class="prism-vignette"></div>
-  </div>
+  <a class="skip-link" href="#main">Skip to content</a>
 
-  <!-- Sticky Single-Row Top Header: Brand (Left) & 3 Navigation Tabs (Right) -->
-  <header class="top-nav-shell" id="top-nav-shell">
-    <div class="top-nav-inner">
-      <!-- 1. Brand (Left): Icon + Text navigates to Home -->
-      <button type="button" class="nav-brand-btn" id="brand-home-link" aria-label="Go to home">
-        <span class="nav-brand-logo" aria-hidden="true">
-          <svg class="lucide-icon" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round">
-            <path d="M4 19.5v-15A2.5 2.5 0 0 1 6.5 2H20v20H6.5a2.5 2.5 0 0 1 0-5H20"/>
-            <path d="m9 10 2 2 4-4"/>
-          </svg>
-        </span>
-        <span class="nav-brand-text">RAG Workbench</span>
-      </button>
-
-      <!-- 2. Menu (Right): Exactly 3 items (Ask, Evaluate, Documents) + Sliding Active Pill -->
-      <nav class="top-nav-menu" id="top-nav-menu" aria-label="Main navigation">
-        <span class="nav-active-pill" id="nav-active-pill" aria-hidden="true"></span>
-        <button
-          type="button"
-          class="tab-btn"
-          data-tab="tab-playground"
-          aria-label="Ask"
-          title="Ask"
-        >
-          <span class="tab-btn__icon" aria-hidden="true">
-            <svg class="lucide-icon" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round">
-              <path d="M21 15a2 2 0 0 1-2 2H7l-4 4V5a2 2 0 0 1 2-2h14a2 2 0 0 1 2 2z"/>
-              <path d="M8 9h8"/>
-              <path d="M8 13h6"/>
-            </svg>
-          </span>
-          <span class="tab-btn__label">Ask</span>
-        </button>
-
-        <button
-          type="button"
-          class="tab-btn"
-          data-tab="tab-eval"
-          aria-label="Evaluate"
-          title="Evaluate"
-        >
-          <span class="tab-btn__icon" aria-hidden="true">
-            <svg class="lucide-icon" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round">
-              <path d="M3 3v18h18"/>
-              <path d="M18 17V9"/>
-              <path d="M13 17V5"/>
-              <path d="M8 17v-3"/>
-            </svg>
-          </span>
-          <span class="tab-btn__label">Evaluate</span>
-        </button>
-
-        <button
-          type="button"
-          class="tab-btn"
-          data-tab="tab-corpus"
-          aria-label="Documents"
-          title="Documents"
-        >
-          <span class="tab-btn__icon" aria-hidden="true">
-            <svg class="lucide-icon" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round">
-              <path d="m6 14 1.5-2.9A2 2 0 0 1 9.24 10H20a2 2 0 0 1 1.94 2.5l-1.54 6a2 2 0 0 1-1.95 1.5H4a2 2 0 0 1-2-2V5a2 2 0 0 1 2-2h3.9a2 2 0 0 1 1.69.9l.81 1.2a2 2 0 0 0 1.67.9H18a2 2 0 0 1 2 2v2"/>
-            </svg>
-          </span>
-          <span class="tab-btn__label">Documents</span>
-        </button>
+  <header class="site-header" id="top-nav-shell">
+    <div class="site-header__inner">
+      <a class="brand" href="#" id="brand-home-link" aria-label="RAG Workbench, home">
+        <span class="brand__mark" aria-hidden="true"></span>
+        <span class="brand__name">RAG Workbench</span>
+      </a>
+      <nav class="site-nav" id="top-nav-menu" aria-label="Main">
+        <a class="site-nav__link tab-btn" href="#ask" data-tab="tab-playground">Ask</a>
+        <a class="site-nav__link tab-btn" href="#evaluate" data-tab="tab-eval">Evaluate</a>
+        <a class="site-nav__link tab-btn" href="#documents" data-tab="tab-corpus">Documents</a>
       </nav>
     </div>
   </header>
 
-  <main class="container">
-    <!-- =====================================================================
-         TAB 0: LANDING PAGE / HOME OVERVIEW
-         ===================================================================== -->
-    <section id="tab-home" class="tab-panel active" role="tabpanel">
-      <!-- Clean Hero Showcase (No green dot on eyebrow, no duplicate feature pills, compact padding so cards sit above fold) -->
-      <div class="home-hero" data-rb-glare>
-        <div class="home-hero-badge">
-          <span data-rb-shiny>Grounded Q&amp;A for your documents</span>
-        </div>
-
-        <h1 class="home-hero-title">
-          <span data-rb-blur-text>Answers you can verify,</span>
-          <span
-            data-rb-gradient-text
-            data-speed="6"
-            data-glow="0.28"
-          >sentence by sentence.</span>
-        </h1>
-
-        <p class="home-hero-lead">
-          Ask questions across your documents. Every claim links to the exact sentence that supports it. If the answer isn’t there, it says so.
-        </p>
-
-        <div class="home-hero-actions">
-          <div data-rb-magnet>
-            <button type="button" class="primary-btn" data-goto-tab="tab-playground">
-              Ask a question
-            </button>
-          </div>
-          <div data-rb-magnet>
-            <button type="button" class="secondary-btn" data-goto-tab="tab-corpus">
-              Upload documents
-            </button>
-          </div>
+  <main id="main" class="page" tabindex="-1">
+    <!-- ===================================================== HOME -->
+    <section id="tab-home" class="tab-panel view view--home active" aria-labelledby="home-title">
+      <div class="hero">
+        <h1 id="home-title" class="hero__title">Answers that show their sources.</h1>
+        <p class="hero__lede">Ask about your documents. Each sentence in the answer links to the passage it came from. If the documents don’t say, it doesn’t answer.</p>
+        <div class="hero__actions">
+          <a class="btn btn--primary" href="#ask">Ask a question</a>
+          <a class="btn btn--ghost" href="#documents">Add a document</a>
         </div>
       </div>
 
-      <!-- Project Summary Section (Between Hero and Workspace Cards) -->
-      <section class="home-summary-section reveal-on-scroll" aria-labelledby="home-summary-heading">
-        <div class="home-section-header">
-          <span class="home-eyebrow">WHY THIS EXISTS</span>
-          <h2 id="home-summary-heading">More than an LLM API call</h2>
-          <p class="home-summary-intro">
-            RAG Workbench answers questions from your own documents and proves each answer. It finds the right passages, checks that they support every claim, and says ‘I don’t know’ when they don’t.
-          </p>
-        </div>
-
-        <!-- Part 1: What it does (5 compact steps) -->
-        <div class="summary-block">
-          <h3 class="summary-subheading">What it does</h3>
-          <ol class="pipeline-steps-row">
-            <li class="pipeline-step-card">
-              <span class="pipeline-step-icon" aria-hidden="true">
-                <svg class="lucide-icon" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><path d="M14 2H6a2 2 0 0 0-2 2v16a2 2 0 0 0 2 2h12a2 2 0 0 0 2-2V8z"/><polyline points="14 2 14 8 20 8"/><line x1="16" x2="8" y1="13" y2="13"/><line x1="16" x2="8" y1="17" y2="17"/></svg>
-              </span>
-              <div class="pipeline-step-body">
-                <div class="pipeline-step-title">1. Ingest</div>
-                <p>Documents are split by headings into chunks and stored with embeddings and a keyword index.</p>
-              </div>
-            </li>
-
-            <li class="pipeline-step-card">
-              <span class="pipeline-step-icon" aria-hidden="true">
-                <svg class="lucide-icon" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><circle cx="11" cy="11" r="8"/><path d="m21 21-4.3-4.3"/></svg>
-              </span>
-              <div class="pipeline-step-body">
-                <div class="pipeline-step-title">2. Retrieve</div>
-                <p>Semantic (vector) and keyword search run together and are merged with Reciprocal Rank Fusion.</p>
-              </div>
-            </li>
-
-            <li class="pipeline-step-card">
-              <span class="pipeline-step-icon" aria-hidden="true">
-                <svg class="lucide-icon" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><polygon points="22 3 2 3 10 12.46 10 19 14 21 14 12.46 22 3"/></svg>
-              </span>
-              <div class="pipeline-step-body">
-                <div class="pipeline-step-title">3. Rerank</div>
-                <p>A cross-encoder re-scores candidates and drops weak ones.</p>
-              </div>
-            </li>
-
-            <li class="pipeline-step-card">
-              <span class="pipeline-step-icon" aria-hidden="true">
-                <svg class="lucide-icon" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><path d="M12 22s8-4 8-10V5l-8-3-8 3v7c0 6 8 10 8 10"/><path d="m9 12 2 2 4-4"/></svg>
-              </span>
-              <div class="pipeline-step-body">
-                <div class="pipeline-step-title">4. Answer and verify</div>
-                <p>The LLM answers only from the selected chunks. Each claim is matched to the exact sentence that supports it; unsupported claims are flagged, and weak evidence triggers an abstention.</p>
-              </div>
-            </li>
-
-            <li class="pipeline-step-card">
-              <span class="pipeline-step-icon" aria-hidden="true">
-                <svg class="lucide-icon" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><path d="M3 3v18h18"/><path d="m19 9-5 5-4-4-3 3"/></svg>
-              </span>
-              <div class="pipeline-step-body">
-                <div class="pipeline-step-title">5. Measure</div>
-                <p>A benchmark compares 4 retrieval setups on recall, ranking, answer accuracy, faithfulness, citation recall and abstention.</p>
-              </div>
-            </li>
-          </ol>
-        </div>
-
-        <!-- Part 2: Why not just call an LLM API? -->
-        <div class="summary-block">
-          <h3 class="summary-subheading">Why not just call an LLM API?</h3>
-          <div class="comparison-card">
-            <div class="comparison-table-wrap">
-              <table class="comparison-table">
-                <thead>
-                  <tr>
-                    <th scope="col">Capability</th>
-                    <th scope="col">Plain LLM API</th>
-                    <th scope="col" class="col-rag-workbench">RAG Workbench</th>
-                  </tr>
-                </thead>
-                <tbody>
-                  <tr>
-                    <th scope="row">Knows your documents</th>
-                    <td><span class="cmp-cell"><span class="cmp-icon cmp-x" aria-hidden="true"><svg class="lucide-icon" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><path d="M18 6 6 18"/><path d="m6 6 12 12"/></svg></span><span>Only its training data, unless you paste text into the prompt</span></span></td>
-                    <td class="col-rag-workbench"><span class="cmp-cell"><span class="cmp-icon cmp-check" aria-hidden="true"><svg class="lucide-icon" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.2" stroke-linecap="round" stroke-linejoin="round"><path d="M20 6 9 17l-5-5"/></svg></span><span>Searches your indexed documents</span></span></td>
-                  </tr>
-                  <tr>
-                    <th scope="row">Large document sets</th>
-                    <td><span class="cmp-cell"><span class="cmp-icon cmp-x" aria-hidden="true"><svg class="lucide-icon" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><path d="M18 6 6 18"/><path d="m6 6 12 12"/></svg></span><span>Limited by context window and token cost</span></span></td>
-                    <td class="col-rag-workbench"><span class="cmp-cell"><span class="cmp-icon cmp-check" aria-hidden="true"><svg class="lucide-icon" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.2" stroke-linecap="round" stroke-linejoin="round"><path d="M20 6 9 17l-5-5"/></svg></span><span>Sends only the best few chunks, so prompts stay small</span></span></td>
-                  </tr>
-                  <tr>
-                    <th scope="row">Wrong but confident answers</th>
-                    <td><span class="cmp-cell"><span class="cmp-icon cmp-x" aria-hidden="true"><svg class="lucide-icon" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><path d="M18 6 6 18"/><path d="m6 6 12 12"/></svg></span><span>Can answer without evidence</span></span></td>
-                    <td class="col-rag-workbench"><span class="cmp-cell"><span class="cmp-icon cmp-check" aria-hidden="true"><svg class="lucide-icon" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.2" stroke-linecap="round" stroke-linejoin="round"><path d="M20 6 9 17l-5-5"/></svg></span><span>Answers only from retrieved text and abstains when evidence is weak</span></span></td>
-                  </tr>
-                  <tr>
-                    <th scope="row">Sources</th>
-                    <td><span class="cmp-cell"><span class="cmp-icon cmp-x" aria-hidden="true"><svg class="lucide-icon" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><path d="M18 6 6 18"/><path d="m6 6 12 12"/></svg></span><span>None, or made up</span></span></td>
-                    <td class="col-rag-workbench"><span class="cmp-cell"><span class="cmp-icon cmp-check" aria-hidden="true"><svg class="lucide-icon" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.2" stroke-linecap="round" stroke-linejoin="round"><path d="M20 6 9 17l-5-5"/></svg></span><span>Every claim linked to its exact supporting sentence</span></span></td>
-                  </tr>
-                  <tr>
-                    <th scope="row">Fresh information</th>
-                    <td><span class="cmp-cell"><span class="cmp-icon cmp-x" aria-hidden="true"><svg class="lucide-icon" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><path d="M18 6 6 18"/><path d="m6 6 12 12"/></svg></span><span>Stale after the training cutoff</span></span></td>
-                    <td class="col-rag-workbench"><span class="cmp-cell"><span class="cmp-icon cmp-check" aria-hidden="true"><svg class="lucide-icon" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.2" stroke-linecap="round" stroke-linejoin="round"><path d="M20 6 9 17l-5-5"/></svg></span><span>Upload a document and it is searchable right away, no retraining</span></span></td>
-                  </tr>
-                  <tr>
-                    <th scope="row">Exact terms (IDs, config names, error codes)</th>
-                    <td><span class="cmp-cell"><span class="cmp-icon cmp-x" aria-hidden="true"><svg class="lucide-icon" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><path d="M18 6 6 18"/><path d="m6 6 12 12"/></svg></span><span>Often missed</span></span></td>
-                    <td class="col-rag-workbench"><span class="cmp-cell"><span class="cmp-icon cmp-check" aria-hidden="true"><svg class="lucide-icon" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.2" stroke-linecap="round" stroke-linejoin="round"><path d="M20 6 9 17l-5-5"/></svg></span><span>Keyword search catches them, vector search catches paraphrases</span></span></td>
-                  </tr>
-                  <tr>
-                    <th scope="row">Quality</th>
-                    <td><span class="cmp-cell"><span class="cmp-icon cmp-x" aria-hidden="true"><svg class="lucide-icon" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><path d="M18 6 6 18"/><path d="m6 6 12 12"/></svg></span><span>“Seems fine”</span></span></td>
-                    <td class="col-rag-workbench"><span class="cmp-cell"><span class="cmp-icon cmp-check" aria-hidden="true"><svg class="lucide-icon" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.2" stroke-linecap="round" stroke-linejoin="round"><path d="M20 6 9 17l-5-5"/></svg></span><span>Measured with a benchmark, including unanswerable trap questions</span></span></td>
-                  </tr>
-                  <tr>
-                    <th scope="row">Tuning</th>
-                    <td><span class="cmp-cell"><span class="cmp-icon cmp-x" aria-hidden="true"><svg class="lucide-icon" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><path d="M18 6 6 18"/><path d="m6 6 12 12"/></svg></span><span>Guesswork</span></span></td>
-                    <td class="col-rag-workbench"><span class="cmp-cell"><span class="cmp-icon cmp-check" aria-hidden="true"><svg class="lucide-icon" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.2" stroke-linecap="round" stroke-linejoin="round"><path d="M20 6 9 17l-5-5"/></svg></span><span>Settings and ablations show what actually helps</span></span></td>
-                  </tr>
-                </tbody>
-              </table>
-            </div>
+      <section class="specimen" id="specimen" aria-labelledby="specimen-title" data-state="answer">
+        <div class="specimen__bar">
+          <h2 id="specimen-title" class="specimen__title">Try it on the sample library</h2>
+          <div class="segmented" role="group" aria-label="Sample question">
+            <button type="button" class="segmented__opt" data-specimen="answer" aria-pressed="true">Answered</button>
+            <button type="button" class="segmented__opt" data-specimen="refusal" aria-pressed="false">Not in the documents</button>
           </div>
-
-          <p class="summary-closing-line">
-            The LLM still writes the final sentence. RAG Workbench adds retrieval, verification and measurement around it.
-          </p>
-          <p class="summary-built-with">
-            Built with FastAPI &middot; PostgreSQL + pgvector &middot; tsvector &middot; Cross-encoder reranker
-          </p>
         </div>
+        <div class="specimen__grid">
+          <div class="specimen__qblock">
+            <p class="kicker">Question</p>
+            <p class="specimen__q" id="specimen-q">A customer wants a 700 rupee refund. Who must approve it?</p>
+          </div>
+          <div class="specimen__rail" id="specimen-rail" aria-label="Passages the search found"></div>
+          <div class="specimen__ablock">
+            <p class="kicker" id="specimen-answer-kicker">Sample answer</p>
+            <div id="specimen-answer" class="specimen__answer" aria-live="polite">
+              <div class="prose"><p class="md-para">The shift manager must approve it. Cashiers can only approve refunds up to 500 rupees.</p></div>
+            </div>
+            <p class="specimen__note">The answer is a sample written for this page. The passages and their rerank scores are real results from the sample library.</p>
+          </div>
+        </div>
+        <button type="button" class="btn btn--quiet specimen__replay" id="specimen-replay">Replay</button>
       </section>
 
-      <!-- The 3 Main Interactive Workspace Cards (Differentiated by Lucide icon only, no mono tag chips) -->
-      <div class="home-section-header reveal-on-scroll">
-        <span class="home-eyebrow">WORKSPACES</span>
-        <h2>Explore the app</h2>
-      </div>
+      <section class="home-section" aria-labelledby="how-title">
+        <h2 id="how-title" class="section-title">What happens when you ask</h2>
+        <ol class="steps">
+          <li class="steps__item"><h3 class="steps__name">Search two ways</h3><p>Meaning-based (vector) search and keyword search run together, and their rankings are merged with Reciprocal Rank Fusion. Keywords catch IDs and error codes; vectors catch paraphrases.</p></li>
+          <li class="steps__item"><h3 class="steps__name">Rerank and filter</h3><p>A cross-encoder re-scores every candidate. Passages below the minimum score are dropped. If even the best one is below it, nothing goes to the model.</p></li>
+          <li class="steps__item"><h3 class="steps__name">Answer and check</h3><p>The model answers only from the passages it was given. Each sentence is matched to the sentence in the passage that supports it, and weak matches are flagged.</p></li>
+          <li class="steps__item"><h3 class="steps__name">Measure</h3><p>A benchmark compares four retrieval setups on recall, ranking, answer accuracy, faithfulness, citation recall and refusals, including questions with no answer in the documents.</p></li>
+        </ol>
+      </section>
 
-      <div class="home-portals-grid">
-        <!-- Card 1: Ask -->
-        <article
-          class="home-portal-card pixel-card"
-          data-rb-pixel-card
-          data-rb-glare
-          data-goto-tab="tab-playground"
-          tabindex="0"
-          role="button"
-          aria-label="Ask your documents"
-        >
-          <canvas class="pixel-canvas" aria-hidden="true"></canvas>
-          <div class="portal-card-content">
-            <div class="portal-top">
-              <span class="portal-icon" aria-hidden="true">
-                <svg class="lucide-icon" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><path d="M21 15a2 2 0 0 1-2 2H7l-4 4V5a2 2 0 0 1 2-2h14a2 2 0 0 1 2 2z"/><path d="M8 9h8"/><path d="M8 13h6"/></svg>
-              </span>
-            </div>
-            <h3 class="portal-title">Ask your documents</h3>
-            <p class="portal-desc">
-              Get answers with a citation for every claim.
-            </p>
-            <div class="portal-footer" data-rb-magnet>
-              <button type="button" class="secondary-btn home-portal-cta" data-goto-tab="tab-playground">
-                <span>Open Ask</span>
-                <svg class="lucide-icon" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><path d="M5 12h14"/><path d="m12 5 7 7-7 7"/></svg>
-              </button>
-            </div>
-          </div>
-        </article>
+      <section class="home-section" aria-labelledby="why-title">
+        <h2 id="why-title" class="section-title">Why not just call an LLM API?</h2>
+        <div class="table-wrap">
+          <table class="compare">
+            <thead><tr><th scope="col">Need</th><th scope="col">Plain LLM API</th><th scope="col">RAG Workbench</th></tr></thead>
+            <tbody>
+              <tr><th scope="row">Knows your documents</th><td>Only its training data, unless you paste text into the prompt</td><td>Searches your indexed documents</td></tr>
+              <tr><th scope="row">Large document sets</th><td>Limited by context window and token cost</td><td>Sends only the best few passages, so prompts stay small</td></tr>
+              <tr><th scope="row">Wrong but confident answers</th><td>Can answer without evidence</td><td>Answers only from retrieved text and refuses when the evidence is weak</td></tr>
+              <tr><th scope="row">Sources</th><td>None, or made up</td><td>Every sentence linked to the sentence that supports it</td></tr>
+              <tr><th scope="row">Fresh information</th><td>Stale after the training cutoff</td><td>Upload a document and it’s searchable right away</td></tr>
+              <tr><th scope="row">Exact terms (IDs, config names, error codes)</th><td>Often missed</td><td>Keyword search catches them, vector search catches paraphrases</td></tr>
+              <tr><th scope="row">Quality</th><td>“Seems fine”</td><td>Measured with a benchmark, including unanswerable questions</td></tr>
+              <tr><th scope="row">Tuning</th><td>Guesswork</td><td>Settings and comparisons show what actually helps</td></tr>
+            </tbody>
+          </table>
+        </div>
+        <p class="home-closing">The model still writes the final sentence. RAG Workbench adds retrieval, checking and measurement around it.</p>
+      </section>
 
-        <!-- Card 2: Evaluate -->
-        <article
-          class="home-portal-card pixel-card"
-          data-rb-pixel-card
-          data-rb-glare
-          data-goto-tab="tab-eval"
-          tabindex="0"
-          role="button"
-          aria-label="Measure quality"
-        >
-          <canvas class="pixel-canvas" aria-hidden="true"></canvas>
-          <div class="portal-card-content">
-            <div class="portal-top">
-              <span class="portal-icon" aria-hidden="true">
-                <svg class="lucide-icon" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><path d="M3 3v18h18"/><path d="M18 17V9"/><path d="M13 17V5"/><path d="M8 17v-3"/></svg>
-              </span>
-            </div>
-            <h3 class="portal-title">Measure quality</h3>
-            <p class="portal-desc">
-              Run 40 test questions and see retrieval and answer accuracy.
-            </p>
-            <div class="portal-footer" data-rb-magnet>
-              <button type="button" class="secondary-btn home-portal-cta" data-goto-tab="tab-eval">
-                <span>Open Evaluate</span>
-                <svg class="lucide-icon" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><path d="M5 12h14"/><path d="m12 5 7 7-7 7"/></svg>
-              </button>
-            </div>
-          </div>
-        </article>
-
-        <!-- Card 3: Documents -->
-        <article
-          class="home-portal-card pixel-card"
-          data-rb-pixel-card
-          data-rb-glare
-          data-goto-tab="tab-corpus"
-          tabindex="0"
-          role="button"
-          aria-label="Manage your corpus"
-        >
-          <canvas class="pixel-canvas" aria-hidden="true"></canvas>
-          <div class="portal-card-content">
-            <div class="portal-top">
-              <span class="portal-icon" aria-hidden="true">
-                <svg class="lucide-icon" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><path d="m6 14 1.5-2.9A2 2 0 0 1 9.24 10H20a2 2 0 0 1 1.94 2.5l-1.54 6a2 2 0 0 1-1.95 1.5H4a2 2 0 0 1-2-2V5a2 2 0 0 1 2-2h3.9a2 2 0 0 1 1.69.9l.81 1.2a2 2 0 0 0 1.67.9H18a2 2 0 0 1 2 2v2"/></svg>
-              </span>
-            </div>
-            <h3 class="portal-title">Manage your corpus</h3>
-            <p class="portal-desc">
-              Upload files or browse what’s indexed.
-            </p>
-            <div class="portal-footer" data-rb-magnet>
-              <button type="button" class="secondary-btn home-portal-cta" data-goto-tab="tab-corpus">
-                <span>Open Documents</span>
-                <svg class="lucide-icon" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><path d="M5 12h14"/><path d="m12 5 7 7-7 7"/></svg>
-              </button>
-            </div>
-          </div>
-        </article>
-      </div>
+      <section class="home-section" aria-labelledby="go-title">
+        <h2 id="go-title" class="section-title">Where to next</h2>
+        <ul class="destinations">
+          <li><a class="destination" href="#ask"><span class="destination__name">Ask</span><span class="destination__desc">Ask a question and check every sentence against its source.</span></a></li>
+          <li><a class="destination" href="#evaluate"><span class="destination__name">Evaluate</span><span class="destination__desc">See how each retrieval setup scores on the benchmark questions.</span></a></li>
+          <li><a class="destination" href="#documents"><span class="destination__name">Documents</span><span class="destination__desc">Browse the sample library or add your own document.</span></a></li>
+        </ul>
+      </section>
     </section>
 
-    <!-- =====================================================================
-         TAB 1: ASK WITH GROUNDED INLINE CITATIONS
-         ===================================================================== -->
-    <section id="tab-playground" class="tab-panel" role="tabpanel">
-
-      <!-- SECTION 1: ASK (Numbered 1) -->
-      <details class="collapsible-section" id="section-ask" open>
-        <summary class="section-summary">
-          <div class="section-title-group">
-            <span class="section-step-num">1</span>
-            <h2 data-rb-blur-text>Ask a Question</h2>
-          </div>
-          <span class="chevron-icon" aria-hidden="true"></span>
-        </summary>
-
-        <div class="section-body">
-          <form id="ask-form" class="query-form">
-            <div class="textarea-wrapper">
-              <label for="question-input" class="sr-only">Question</label>
-              <textarea
-                id="question-input"
-                rows="2"
-                placeholder="Ask a question about your documents..."
-                required
-              >What time does the cafe open on Sunday?</textarea>
-              <div class="textarea-actions textarea-actions-end">
-                <button type="submit" id="ask-submit-btn" class="primary-btn">
-                  <span id="ask-submit-label">Run</span>
-                  <kbd class="btn-kbd">⌘↵</kbd>
-                </button>
+    <!-- ===================================================== ASK -->
+    <section id="tab-playground" class="tab-panel view view--ask" aria-labelledby="ask-title" hidden>
+      <h1 id="ask-title" class="sr-only">Ask</h1>
+      <div class="ask-layout">
+        <div class="ask-main">
+          <form id="ask-form" class="composer" novalidate>
+            <label for="question-input" class="composer__label">Your question</label>
+            <textarea id="question-input" class="composer__input" name="question" rows="2" autocomplete="off" spellcheck="true" placeholder="Ask a question about your documents…" required>What time does the cafe open on Sunday?</textarea>
+            <div class="composer__row">
+              <div class="mode-switch" role="radiogroup" aria-label="Answer mode">
+                <button type="button" class="mode-switch__opt" role="radio" aria-checked="true" id="mode-single">Single pass</button>
+                <button type="button" class="mode-switch__opt" role="radio" aria-checked="false" aria-disabled="true" id="mode-agent" aria-describedby="mode-agent-note">Agent <span class="soon" id="mode-agent-note">Coming soon</span></button>
+              </div>
+              <div class="composer__actions">
+                <button type="button" class="btn btn--ghost" id="settings-toggle-btn" aria-expanded="false" aria-controls="section-settings">Settings <span id="settings-diff-summary" class="count-tag">Defaults</span></button>
+                <button type="submit" id="ask-submit-btn" class="btn btn--primary"><span id="ask-submit-label">Ask</span> <kbd class="kbd" aria-hidden="true">⌘↵</kbd></button>
               </div>
             </div>
           </form>
 
-          <!-- Compact Sample Query Chips (Click fills input & focuses, does not auto-run) -->
-          <div class="sample-queries-block" aria-label="Sample Queries">
-            <div class="sample-chips-grid">
-              <button type="button" class="sample-chip" data-preset="What time does the cafe open on Sunday?">
-                <span class="chip-title">Sunday opening time</span>
-                <span class="chip-tag">Exact lookup</span>
-              </button>
-              <button type="button" class="sample-chip" data-preset="A customer wants a 700 rupee refund. Who must approve it?">
-                <span class="chip-title">₹700 refund approval</span>
-                <span class="chip-tag">Policy rule</span>
-              </button>
-              <button type="button" class="sample-chip chip-trap" data-preset="What is the wifi password?">
-                <span class="chip-title">Wi-Fi password</span>
-                <span class="chip-tag">Unanswerable trap</span>
-              </button>
-              <button type="button" class="sample-chip" data-preset="How should a barista handle a customer who reports a nut allergy?">
-                <span class="chip-title">Nut allergy handling</span>
-                <span class="chip-tag">Safety protocol</span>
-              </button>
-              <button type="button" class="sample-chip" data-preset="Under the current 2026 Nimbus tariff (Superseding Tariff v3.2), what is the unlock fee and per-minute rate for a Casual Pass rider on a Nimbus Volt e-bike?">
-                <span class="chip-title">2026 Casual Pass rates</span>
-                <span class="chip-tag">Updated policy</span>
-              </button>
-              <button type="button" class="sample-chip" data-preset="What exact CLI command and flags must a field technician run to reset a jammed docking bay latch on bay 4?">
-                <span class="chip-title">Reset jammed dock latch</span>
-                <span class="chip-tag">CLI command</span>
-              </button>
-            </div>
+          <div class="samples" aria-labelledby="samples-label">
+            <span id="samples-label" class="samples__label">Try</span>
+            <button type="button" class="chip sample-chip" data-preset="What time does the cafe open on Sunday?">Sunday opening time</button>
+            <button type="button" class="chip sample-chip" data-preset="A customer wants a 700 rupee refund. Who must approve it?">₹700 refund approval</button>
+            <button type="button" class="chip sample-chip chip--trap" data-preset="What is the wifi password?">Wi-Fi password <span class="chip__note">not in the documents</span></button>
+            <button type="button" class="chip sample-chip" data-preset="How should a barista handle a customer who reports a nut allergy?">Nut allergy handling</button>
+            <button type="button" class="chip sample-chip" data-preset="Under the current 2026 Nimbus tariff (Superseding Tariff v3.2), what is the unlock fee and per-minute rate for a Casual Pass rider on a Nimbus Volt e-bike?">2026 Casual Pass rates</button>
+            <button type="button" class="chip sample-chip" data-preset="What exact CLI command and flags must a field technician run to reset a jammed docking bay latch on bay 4?">Reset a jammed dock latch</button>
           </div>
 
-          <!-- Progress Stepper While Running (A.8: Retrieving > Reranking > Generating) -->
-          <div id="ask-inline-loading" class="pipeline-stepper hidden" role="status" aria-live="polite">
-            <div class="stepper-track">
-              <div class="stepper-step active" id="step-retrieving">
-                <span class="stepper-dot"></span>
-                <span class="stepper-label">Retrieving</span>
-              </div>
-              <span class="stepper-arrow" aria-hidden="true">&rarr;</span>
-              <div class="stepper-step" id="step-reranking">
-                <span class="stepper-dot"></span>
-                <span class="stepper-label">Reranking</span>
-              </div>
-              <span class="stepper-arrow" aria-hidden="true">&rarr;</span>
-              <div class="stepper-step" id="step-generating">
-                <span class="stepper-dot"></span>
-                <span class="stepper-label">Generating</span>
-              </div>
+          <!-- Settings -->
+          <section id="section-settings" class="settings" aria-labelledby="settings-title" hidden>
+            <div class="settings__head">
+              <h2 id="settings-title" class="settings__title">Retrieval settings</h2>
+              <p id="modified-settings-list" class="settings__summary">All settings match the calibrated defaults.</p>
+              <button type="button" id="reset-settings-btn" class="btn btn--ghost">Reset to defaults</button>
             </div>
-            <span class="stepper-status-text" id="stepper-status-text">Searching hybrid index...</span>
-          </div>
-        </div>
-      </details>
+            <div class="settings__grid">
+              <div class="setting" data-setting-card="mode">
+                <div class="setting__head"><label for="mode-select" class="setting__label">Retrieval mode</label><span class="mod-tag" id="diff-mode" hidden>Changed</span></div>
+                <select id="mode-select" class="select">
+                  <option value="hybrid" selected>Hybrid (vector + keyword)</option>
+                  <option value="dense">Vector only (pgvector)</option>
+                  <option value="sparse">Keyword only (tsvector)</option>
+                </select>
+                <p class="setting__help">Hybrid merges pgvector cosine search and PostgreSQL full-text search with Reciprocal Rank Fusion (k=60).</p>
+              </div>
 
-      <!-- SECTION 2: PIPELINE SETTINGS (Numbered 2, Collapsed Advanced Group, Consistent ? Tooltips on ALL 9 controls, Min/Max only on sliders) -->
-      <details class="collapsible-section" id="section-settings">
-        <summary class="section-summary">
-          <div class="section-title-group">
-            <span class="section-step-num">2</span>
-            <h2><span data-rb-blur-text>Pipeline Settings</span> <span class="advanced-tag">Advanced</span></h2>
-          </div>
-          <div class="summary-right">
-            <span id="settings-diff-summary" class="diff-summary-pill">Defaults active</span>
-            <span class="chevron-icon" aria-hidden="true"></span>
-          </div>
-        </summary>
+              <div class="setting" data-setting-card="useReranker">
+                <div class="setting__head"><span class="setting__label" id="reranker-label">Reranker</span><span class="mod-tag" id="diff-useReranker" hidden>Changed</span></div>
+                <label class="switch"><input type="checkbox" id="reranker-toggle" role="switch" aria-labelledby="reranker-label" checked /><span class="switch__track" aria-hidden="true"></span><span id="reranker-state-label" class="switch__text">On</span></label>
+                <p class="setting__help">Re-scores candidates before choosing context. Model: <span id="reranker-model-helper" class="mono" title="cross-encoder/ms-marco-MiniLM-L-6-v2">MiniLM-L-6-v2</span></p>
+              </div>
 
-        <div class="section-body">
-          <div class="settings-toolbar">
-            <div id="modified-settings-list" class="modified-list-text">
-              All pipeline parameters match calibrated defaults.
-            </div>
-            <button type="button" id="reset-settings-btn" class="secondary-btn">
-              Reset to defaults
-            </button>
-          </div>
+              <div class="setting" data-setting-card="queryExpansion">
+                <div class="setting__head"><span class="setting__label" id="qe-label">Query expansion</span><span class="mod-tag" id="diff-queryExpansion" hidden>Changed</span></div>
+                <label class="switch"><input type="checkbox" id="query-expansion-toggle" role="switch" aria-labelledby="qe-label" checked /><span class="switch__track" aria-hidden="true"></span><span id="query-expansion-state-label" class="switch__text">On</span></label>
+                <p class="setting__help">Adds 2–3 synonym rewrites (flashing / blinking, collect / pick up) and merges their results with RRF.</p>
+              </div>
 
-          <div class="settings-grid">
-            <!-- Control 1: Retrieval Mode -->
-            <div class="control-card" data-setting-card="mode">
-              <div class="control-header">
-                <label for="mode-select" class="control-label">Retrieval Mode</label>
-                <div class="header-badges">
-                  <span class="diff-badge hidden" id="diff-mode">Modified</span>
-                  <span class="tooltip-wrap" tabindex="0" aria-label="Explanation of Retrieval Mode">
-                    <span class="tooltip-icon">?</span>
-                    <span class="tooltip-popup" role="tooltip">
-                      <strong>Retrieval Mode:</strong><br/>
-                      Combines dense pgvector cosine similarity and sparse PostgreSQL tsvector search using Reciprocal Rank Fusion (k=60).
-                    </span>
-                  </span>
+              <div class="setting setting--wide" data-setting-card="documentIds">
+                <div class="setting__head"><span class="setting__label" id="scope-label">Document scope</span><span class="mod-tag" id="diff-documentIds" hidden>Changed</span></div>
+                <div class="scope-row">
+                  <select id="ask-scope-mode" class="select" aria-label="Library">
+                    <option value="all">All (sample + mine)</option>
+                    <option value="sample">Sample library only</option>
+                    <option value="mine">My documents only</option>
+                  </select>
+                  <div class="multiselect" id="doc-scope-multiselect">
+                    <button type="button" id="doc-scope-btn" class="select multiselect__trigger" aria-haspopup="true" aria-expanded="false" aria-controls="doc-scope-menu" aria-describedby="scope-label">
+                      <span id="doc-scope-summary">All documents</span>
+                    </button>
+                    <div id="doc-scope-menu" class="multiselect__menu" role="group" aria-label="Documents to search" hidden></div>
+                  </div>
                 </div>
+                <p class="setting__help">Search every indexed document or only the ones you pick.</p>
               </div>
-              <select id="mode-select">
-                <option value="hybrid" selected>Hybrid RRF (Dense + Sparse)</option>
-                <option value="dense">Dense only (pgvector)</option>
-                <option value="sparse">Sparse only (tsvector)</option>
-              </select>
-            </div>
 
-            <!-- Control 2: Cross-Encoder Reranker Toggle Switch (Short model name + full ID tooltip, no mid-word wrap) -->
-            <div class="control-card" data-setting-card="useReranker">
-              <div class="control-header">
-                <label for="reranker-toggle" class="control-label">Reranker</label>
-                <div class="header-badges">
-                  <span class="diff-badge hidden" id="diff-useReranker">Modified</span>
-                  <span class="tooltip-wrap" tabindex="0" aria-label="Explanation of Cross-Encoder Reranker">
-                    <span class="tooltip-icon">?</span>
-                    <span class="tooltip-popup" role="tooltip">
-                      <strong>Second-Stage Reranker:</strong><br/>
-                      Re-scores candidate chunks with <code>cross-encoder/ms-marco-MiniLM-L-6-v2</code> before context selection.
-                    </span>
-                  </span>
-                </div>
+              <div class="setting" data-setting-card="topK">
+                <div class="setting__head"><label for="topk-slider" class="setting__label">Top-K <output id="topk-val" class="setting__value">5</output></label><span class="mod-tag" id="diff-topK" hidden>Changed</span></div>
+                <input type="range" id="topk-slider" class="range" min="1" max="10" step="1" value="5" />
+                <div class="range__scale"><span>1</span><span>10</span></div>
+                <p class="setting__help">Passages returned after retrieval and reranking.</p>
               </div>
-              <div class="toggle-row">
-                <label class="switch" aria-label="Toggle Cross-Encoder Reranker">
-                  <input type="checkbox" id="reranker-toggle" role="switch" checked />
-                  <span class="slider-toggle"></span>
-                </label>
-                <span id="reranker-state-label" class="toggle-status-text">Enabled</span>
-              </div>
-              <div class="helper-text reranker-helper-row">
-                <span>Model:</span>
-                <span
-                  class="reranker-short-id tooltip-wrap"
-                  id="reranker-model-helper"
-                  tabindex="0"
-                  aria-label="Full model ID: cross-encoder/ms-marco-MiniLM-L-6-v2"
-                >
-                  <code>MiniLM-L-6-v2</code>
-                  <span class="tooltip-popup" role="tooltip">
-                    Full ID: <code>cross-encoder/ms-marco-MiniLM-L-6-v2</code>
-                  </span>
-                </span>
-              </div>
-            </div>
 
-            <!-- Control 2b: Query Expansion Toggle -->
-            <div class="control-card" data-setting-card="queryExpansion">
-              <div class="control-header">
-                <label for="query-expansion-toggle" class="control-label">Query expansion</label>
-                <div class="header-badges">
-                  <span class="diff-badge hidden" id="diff-queryExpansion">Modified</span>
-                  <span class="tooltip-wrap" tabindex="0" aria-label="Explanation of Query Expansion">
-                    <span class="tooltip-icon">?</span>
-                    <span class="tooltip-popup" role="tooltip">
-                      <strong>Query Expansion:</strong><br/>
-                      Expands vocabulary-mismatched queries with 2–3 synonym phrasings (e.g. flashing/blinking, collect/pick up) and merges results with RRF.
-                    </span>
-                  </span>
-                </div>
+              <div class="setting" data-setting-card="candidatePool">
+                <div class="setting__head"><label for="pool-slider" class="setting__label">Candidate pool <output id="pool-val" class="setting__value">20</output></label><span class="mod-tag" id="diff-candidatePool" hidden>Changed</span></div>
+                <input type="range" id="pool-slider" class="range" min="5" max="50" step="1" value="20" />
+                <div class="range__scale"><span id="pool-min-tick">5</span><span>50</span></div>
+                <p class="setting__help">Passages fetched from each index before reranking. Never below Top-K.</p>
               </div>
-              <div class="toggle-row">
-                <label class="switch" aria-label="Toggle Query Expansion">
-                  <input type="checkbox" id="query-expansion-toggle" role="switch" checked />
-                  <span class="slider-toggle"></span>
-                </label>
-                <span id="query-expansion-state-label" class="toggle-status-text">On</span>
-              </div>
-              <div class="helper-text">Merges original + synonym rewrites with RRF</div>
-            </div>
 
-            <!-- Control 3: Document Scope Multi-Select Dropdown -->
-            <div class="control-card" data-setting-card="documentIds">
-              <div class="control-header">
-                <span class="control-label">Document Scope</span>
-                <div class="header-badges">
-                  <span class="diff-badge hidden" id="diff-documentIds">Modified</span>
-                  <span class="tooltip-wrap" tabindex="0" aria-label="Explanation of Document Scope">
-                    <span class="tooltip-icon">?</span>
-                    <span class="tooltip-popup" role="tooltip">
-                      <strong>Document Scope:</strong><br/>
-                      Restrict retrieval to specific indexed documents or search across all documents in the corpus.
-                    </span>
-                  </span>
-                </div>
+              <div class="setting" data-setting-card="rerankMinScore">
+                <div class="setting__head"><label for="rerank-min-slider" class="setting__label">Minimum score <output id="rerank-min-val" class="setting__value">0.25</output></label><span class="mod-tag" id="diff-rerankMinScore" hidden>Changed</span></div>
+                <input type="range" id="rerank-min-slider" class="range" min="0.05" max="0.70" step="0.05" value="0.25" />
+                <div class="range__scale"><span>0.05</span><span>0.70</span></div>
+                <p class="setting__help">The refusal floor. If the best passage scores below this, nothing is sent to the model. Other passages must also reach it.</p>
               </div>
-              <select id="ask-scope-mode" class="scope-mode-select" aria-label="Document library scope">
-                <option value="all">All (sample + mine)</option>
-                <option value="sample">Sample library only</option>
-                <option value="mine">My documents only</option>
-              </select>
-              <div class="multiselect" id="doc-scope-multiselect">
-                <button
-                  type="button"
-                  id="doc-scope-btn"
-                  class="multiselect-trigger"
-                  aria-haspopup="listbox"
-                  aria-expanded="false"
-                >
-                  <span id="doc-scope-summary">All documents (8)</span>
-                  <span class="dropdown-caret" aria-hidden="true">&#9662;</span>
-                </button>
-                <div id="doc-scope-menu" class="multiselect-menu hidden" role="listbox" aria-multiselectable="true"></div>
+
+              <div class="setting" data-setting-card="rerankRelativeFactor">
+                <div class="setting__head"><label for="rerank-ratio-slider" class="setting__label">Ratio to the top score <output id="rerank-ratio-val" class="setting__value">0.60</output></label><span class="mod-tag" id="diff-rerankRelativeFactor" hidden>Changed</span></div>
+                <input type="range" id="rerank-ratio-slider" class="range" min="0.20" max="0.95" step="0.05" value="0.60" />
+                <div class="range__scale"><span>0.20</span><span>0.95</span></div>
+                <p class="setting__help">Passages after the first must score at least this fraction of the best score.</p>
+              </div>
+
+              <div class="setting" data-setting-card="rerankMaxChunks">
+                <div class="setting__head"><label for="rerank-max-slider" class="setting__label">Maximum passages <output id="rerank-max-val" class="setting__value">3</output></label><span class="mod-tag" id="diff-rerankMaxChunks" hidden>Changed</span></div>
+                <input type="range" id="rerank-max-slider" class="range" min="1" max="6" step="1" value="3" />
+                <div class="range__scale"><span>1</span><span>6</span></div>
+                <p class="setting__help">Most passages put in the prompt after filtering.</p>
+              </div>
+
+              <div class="setting" data-setting-card="llmModelTemp">
+                <div class="setting__head"><label for="llm-model-select" class="setting__label">Model</label><span class="mod-tag" id="diff-llmModelTemp" hidden>Changed</span></div>
+                <select id="llm-model-select" class="select">
+                  <option value="gemini-3.5-flash-lite" selected>gemini-3.5-flash-lite</option>
+                  <option value="gemini-2.5-flash">gemini-2.5-flash</option>
+                  <option value="gemini-3.8-flash">gemini-3.8-flash</option>
+                </select>
+                <label for="temperature-slider" class="setting__label setting__label--sub">Temperature <output id="temp-val" class="setting__value">0.00</output></label>
+                <input type="range" id="temperature-slider" class="range" min="0.0" max="1.0" step="0.05" value="0.0" />
+                <div class="range__scale"><span>0.00</span><span>1.00</span></div>
               </div>
             </div>
+          </section>
 
-            <!-- Control 4: Top-K Chunks (1-10, min and max labels only) -->
-            <div class="control-card" data-setting-card="topK">
-              <div class="control-header">
-                <label for="topk-slider" class="control-label">
-                  Top-K: <strong id="topk-val">5</strong>
-                </label>
-                <div class="header-badges">
-                  <span class="diff-badge hidden" id="diff-topK">Modified</span>
-                  <span class="tooltip-wrap" tabindex="0" aria-label="Explanation of Top-K">
-                    <span class="tooltip-icon">?</span>
-                    <span class="tooltip-popup" role="tooltip">
-                      <strong>Top-K Candidates:</strong><br/>
-                      Number of top-ranked chunks returned after retrieval and reranking (1 to 10).
-                    </span>
-                  </span>
-                </div>
-              </div>
-              <input type="range" id="topk-slider" min="1" max="10" step="1" value="5" />
-              <div class="range-scale"><span>1</span><span>10</span></div>
-            </div>
-
-            <!-- Control 5: Candidate Pool (5-50, >= Top-K, min and max labels only) -->
-            <div class="control-card" data-setting-card="candidatePool">
-              <div class="control-header">
-                <label for="pool-slider" class="control-label">
-                  Candidate Pool: <strong id="pool-val">20</strong>
-                </label>
-                <div class="header-badges">
-                  <span class="diff-badge hidden" id="diff-candidatePool">Modified</span>
-                  <span class="tooltip-wrap" tabindex="0" aria-label="Explanation of Candidate Pool">
-                    <span class="tooltip-icon">?</span>
-                    <span class="tooltip-popup" role="tooltip">
-                      <strong>Candidate Pool:</strong><br/>
-                      Initial number of chunks fetched from dense and sparse indexes before reranking (must be &ge; Top-K).
-                    </span>
-                  </span>
-                </div>
-              </div>
-              <input type="range" id="pool-slider" min="5" max="50" step="1" value="20" />
-              <div class="range-scale"><span id="pool-min-tick">5</span><span>50</span></div>
-            </div>
-
-            <!-- Control 6: Unified Rerank Min Score & Abstain Floor Slider + Tooltip (min and max only) -->
-            <div class="control-card" data-setting-card="rerankMinScore">
-              <div class="control-header">
-                <label for="rerank-min-slider" class="control-label">
-                  Min Score / Abstain: <strong id="rerank-min-val">0.25</strong>
-                </label>
-                <div class="header-badges">
-                  <span class="diff-badge hidden" id="diff-rerankMinScore">Modified</span>
-                  <span class="tooltip-wrap" tabindex="0" aria-label="Explanation of unified minimum score and abstain floor">
-                    <span class="tooltip-icon">?</span>
-                    <span class="tooltip-popup" role="tooltip">
-                      <strong>Unified Min Score &amp; Abstain Floor:</strong><br/>
-                      If top-1 is below this score, the pipeline abstains immediately. Chunks 2..N must also score &ge; this value.
-                    </span>
-                  </span>
-                </div>
-              </div>
-              <input type="range" id="rerank-min-slider" min="0.05" max="0.70" step="0.05" value="0.25" />
-              <div class="range-scale"><span>0.05</span><span>0.70</span></div>
-            </div>
-
-            <!-- Control 7: Rerank Ratio vs Top Score Slider + Tooltip (min and max only) -->
-            <div class="control-card" data-setting-card="rerankRelativeFactor">
-              <div class="control-header">
-                <label for="rerank-ratio-slider" class="control-label">
-                  Ratio vs. Top: <strong id="rerank-ratio-val">0.60</strong>
-                </label>
-                <div class="header-badges">
-                  <span class="diff-badge hidden" id="diff-rerankRelativeFactor">Modified</span>
-                  <span class="tooltip-wrap" tabindex="0" aria-label="Explanation of ratio versus top score">
-                    <span class="tooltip-icon">?</span>
-                    <span class="tooltip-popup" role="tooltip">
-                      <strong>Relative Cutoff:</strong><br/>
-                      Chunks 2..N must score &ge; <code>Ratio &times; Top-1 Score</code> to be included in the LLM prompt.
-                    </span>
-                  </span>
-                </div>
-              </div>
-              <input type="range" id="rerank-ratio-slider" min="0.20" max="0.95" step="0.05" value="0.60" />
-              <div class="range-scale"><span>0.20</span><span>0.95</span></div>
-            </div>
-
-            <!-- Control 8: Max Context Chunks Slider + Tooltip (min and max only) -->
-            <div class="control-card" data-setting-card="rerankMaxChunks">
-              <div class="control-header">
-                <label for="rerank-max-slider" class="control-label">
-                  Max Chunks: <strong id="rerank-max-val">3</strong>
-                </label>
-                <div class="header-badges">
-                  <span class="diff-badge hidden" id="diff-rerankMaxChunks">Modified</span>
-                  <span class="tooltip-wrap" tabindex="0" aria-label="Explanation of max context chunks cap">
-                    <span class="tooltip-icon">?</span>
-                    <span class="tooltip-popup" role="tooltip">
-                      <strong>Max Context Chunks:</strong><br/>
-                      Maximum number of chunks passed to the LLM prompt after threshold filtering.
-                    </span>
-                  </span>
-                </div>
-              </div>
-              <input type="range" id="rerank-max-slider" min="1" max="6" step="1" value="3" />
-              <div class="range-scale"><span>1</span><span>6</span></div>
-            </div>
-
-            <!-- Control 9: LLM Model + Temperature (min and max only + tooltip) -->
-            <div class="control-card" data-setting-card="llmModelTemp">
-              <div class="control-header">
-                <label for="llm-model-select" class="control-label">
-                  LLM &amp; Temp (<strong id="temp-val">0.00</strong>)
-                </label>
-                <div class="header-badges">
-                  <span class="diff-badge hidden" id="diff-llmModelTemp">Modified</span>
-                  <span class="tooltip-wrap" tabindex="0" aria-label="Explanation of LLM Model and Temperature">
-                    <span class="tooltip-icon">?</span>
-                    <span class="tooltip-popup" role="tooltip">
-                      <strong>Generator Model &amp; Temperature:</strong><br/>
-                      Select the Gemini model and sampling temperature (0.00 = deterministic grounded output).
-                    </span>
-                  </span>
-                </div>
-              </div>
-              <select id="llm-model-select" class="compact-select">
-                <option value="gemini-3.5-flash-lite" selected>gemini-3.5-flash-lite</option>
-                <option value="gemini-2.5-flash">gemini-2.5-flash</option>
-                <option value="gemini-3.8-flash">gemini-3.8-flash</option>
-              </select>
-              <input type="range" id="temperature-slider" min="0.0" max="1.0" step="0.05" value="0.0" aria-label="LLM Temperature" />
-              <div class="range-scale"><span>0.00</span><span>1.00</span></div>
-            </div>
-          </div>
-        </div>
-      </details>
-
-      <!-- RESULT SECTION: ANSWER (No step number; Verified x/y badge ONLY here; One-line Run Metrics strip + Details expander below answer) -->
-      <details class="collapsible-section" id="section-answer" open>
-        <summary class="section-summary">
-          <div class="section-title-group">
-            <h2 data-rb-blur-text>Answer</h2>
-          </div>
-          <div class="summary-right">
-            <span id="answer-state-pill" class="state-pill">Ready</span>
-            <span class="chevron-icon" aria-hidden="true"></span>
-          </div>
-        </summary>
-
-        <div class="section-body">
-          <div id="answer-loading" class="skeleton-block hidden" aria-hidden="true">
-            <div class="skeleton-line w-85"></div>
-            <div class="skeleton-line w-65"></div>
+          <!-- Progress -->
+          <div id="ask-inline-loading" class="progress" role="status" aria-live="polite" hidden>
+            <ol class="progress__steps">
+              <li class="progress__step" id="step-retrieving">Searching</li>
+              <li class="progress__step" id="step-reranking">Reranking</li>
+              <li class="progress__step" id="step-generating">Writing</li>
+            </ol>
+            <span class="progress__text" id="stepper-status-text">Searching the vector and keyword indexes…</span>
           </div>
 
-          <div id="answer-empty" class="empty-state-box">
-            Enter a question above and click <strong>Run</strong>.
-          </div>
+          <!-- Agent trace (local preview only) -->
+          <section id="agent-trace" class="trace" aria-labelledby="trace-title" hidden>
+            <div class="trace__head"><h2 id="trace-title" class="trace__title">Agent steps</h2><span class="sample-tag">Sample</span></div>
+            <ol class="trace__list" id="agent-trace-list"></ol>
+          </section>
 
-          <div id="answer-error" class="error-callout hidden" role="alert"></div>
-
-          <div id="answer-abstain-box" class="abstain-callout hidden" role="status">
-            <div class="abstain-icon" aria-hidden="true">
-              <svg class="lucide-icon" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.2" stroke-linecap="round" stroke-linejoin="round"><circle cx="12" cy="12" r="10"/><line x1="12" x2="12" y1="8" y2="12"/><line x1="12" x2="12.01" y1="16" y2="16"/></svg>
-            </div>
-            <div>
-              <div class="abstain-title">Not found in documents</div>
-              <div class="abstain-desc" id="abstain-message-text">
-                I don’t have enough information in the provided documents.
-              </div>
-              <div class="abstain-reason" id="abstain-reason-detail"></div>
-              <button type="button" id="show-abstain-chunks-btn" class="abstain-chunks-link">
-                Show retrieved chunks anyway
-              </button>
-            </div>
-          </div>
-
-          <div id="answer-output" class="answer-box markdown-body hidden"></div>
-
-          <!-- One-Line Run Metrics Strip Under Answer with "Details" Expander (B) -->
-          <div class="metrics-inline-strip" id="section-metrics">
-            <div class="metrics-strip-summary">
-              <span class="metrics-strip-items" id="metrics-oneline-text">
-                Retrieval: <strong id="metric-retrieval-ms">&mdash;</strong>
-                <span class="status-sep">&middot;</span>
-                Rerank: <strong id="metric-rerank-inline">&mdash;</strong>
-                <span class="status-sep">&middot;</span>
-                LLM: <strong id="metric-llm-ms">&mdash;</strong>
-                <span class="status-sep">&middot;</span>
-                Total: <strong id="metric-total-ms">&mdash;</strong>
-                <span class="status-sep">&middot;</span>
-                Tokens: <strong id="metric-tokens-total">&mdash;</strong>
-              </span>
-              <div class="answer-actions-inline">
-                <button type="button" id="copy-answer-btn" class="secondary-btn btn-xs" disabled>
-                  Copy answer
-                </button>
-                <button type="button" id="copy-json-btn" class="secondary-btn btn-xs" disabled>
-                  Copy JSON
-                </button>
-                <button type="button" id="toggle-metrics-details-btn" class="secondary-btn btn-xs" aria-expanded="false">
-                  Details
-                </button>
-              </div>
+          <!-- Answer -->
+          <section id="section-answer" class="answer" aria-labelledby="answer-title">
+            <div class="answer__head">
+              <h2 id="answer-title" class="answer__title">Answer</h2>
+              <span id="answer-state-pill" class="status-tag">Ready</span>
             </div>
 
-            <div id="metrics-details-panel" class="metrics-details-panel hidden">
-              <div id="metrics-loading" class="skeleton-block hidden" aria-hidden="true">
-                <div class="skeleton-line w-65"></div>
-              </div>
-              <div id="metrics-error" class="error-callout hidden"></div>
-              <div id="metrics-grid" class="metrics-grid">
-                <div class="metric-card">
-                  <div class="metric-label">Retrieval</div>
-                  <div class="metric-value" id="metric-retrieval-card">&mdash;</div>
-                  <div class="metric-sub" id="metric-rerank-sub">Rerank: 0 ms</div>
-                </div>
-                <div class="metric-card">
-                  <div class="metric-label">LLM Generation</div>
-                  <div class="metric-value" id="metric-llm-card">&mdash;</div>
-                  <div class="metric-sub" id="metric-model-sub">gemini-3.5-flash-lite</div>
-                </div>
-                <div class="metric-card">
-                  <div class="metric-label">Total Time</div>
-                  <div class="metric-value" id="metric-total-card">&mdash;</div>
-                  <div class="metric-sub" id="metric-status-sub">End-to-end</div>
-                </div>
-                <div class="metric-card">
-                  <div class="metric-label">Tokens</div>
-                  <div class="metric-value" id="metric-tokens-card">&mdash;</div>
-                  <div class="metric-sub" id="metric-tokens-sub">Prompt: 0 &bull; Completion: 0</div>
-                </div>
-              </div>
+            <div id="answer-loading" class="skeleton" hidden><span class="skeleton__line"></span><span class="skeleton__line"></span><span class="skeleton__line skeleton__line--short"></span></div>
 
-              <div id="expanded-queries-row" class="expanded-queries-row hidden">
-                <strong>Query expansion rewrites:</strong>
-                <span id="expanded-queries-list"></span>
-              </div>
-              <div id="fallback-used-row" class="expanded-queries-row hidden">
-                <strong>Fallback used:</strong>
-                <span id="fallback-used-label"></span>
-              </div>
+            <div id="answer-empty" class="empty">
+              <p class="empty__title">Ask something your documents might answer.</p>
+              <p class="empty__text">The answer appears here and its sources in the margin. Select a number in the answer to highlight the sentence it came from.</p>
+            </div>
 
-              <details id="prompt-drawer" class="prompt-drawer">
-                <summary class="prompt-drawer-summary">Show prompt sent to LLM</summary>
-                <pre id="prompt-sent-content" class="prompt-pre">No prompt sent yet.</pre>
+            <div id="answer-error" class="notice notice--danger" role="alert" hidden></div>
+
+            <div id="answer-abstain-box" class="refusal" hidden>
+              <p class="refusal__kicker">No answer</p>
+              <p class="refusal__title">Your documents don’t say.</p>
+              <p class="refusal__reason" id="abstain-reason-detail"></p>
+              <div class="meter" id="abstain-meter" hidden>
+                <div class="meter__track"><span class="meter__fill" id="abstain-meter-fill"></span><span class="meter__floor" id="abstain-meter-floor"></span></div>
+                <div class="meter__labels"><span id="abstain-meter-best">best 0.00</span><span id="abstain-meter-floor-label">floor 0.25</span></div>
+              </div>
+              <p class="refusal__msg">The model’s reply: <q id="abstain-message-text">I don’t have enough information in the provided documents.</q></p>
+              <button type="button" id="show-abstain-chunks-btn" class="btn btn--quiet">Show the passages it found</button>
+            </div>
+
+            <div id="answer-output" class="answer__body prose" hidden></div>
+
+            <div class="answer__foot" id="section-metrics">
+              <p class="run-line" id="metrics-oneline-text">
+                <span>Search <strong id="metric-retrieval-ms">—</strong></span>
+                <span>Rerank <strong id="metric-rerank-inline">—</strong></span>
+                <span>Model <strong id="metric-llm-ms">—</strong></span>
+                <span>Total <strong id="metric-total-ms">—</strong></span>
+                <span>Tokens <strong id="metric-tokens-total">—</strong></span>
+              </p>
+              <div class="answer__actions">
+                <button type="button" id="copy-answer-btn" class="btn btn--ghost" disabled>Copy answer</button>
+                <button type="button" id="copy-json-btn" class="btn btn--ghost" disabled>Copy JSON</button>
+                <button type="button" id="toggle-metrics-details-btn" class="btn btn--ghost" aria-expanded="false" aria-controls="metrics-details-panel">Details</button>
+              </div>
+            </div>
+
+            <div id="metrics-details-panel" class="details-panel" hidden>
+              <div id="metrics-loading" class="skeleton" hidden><span class="skeleton__line skeleton__line--short"></span></div>
+              <div id="metrics-error" class="notice notice--danger" hidden></div>
+              <dl class="stat-list" id="metrics-grid">
+                <div class="stat"><dt>Search</dt><dd id="metric-retrieval-card">—</dd><dd class="stat__sub" id="metric-rerank-sub">Rerank —</dd></div>
+                <div class="stat"><dt>Model</dt><dd id="metric-llm-card">—</dd><dd class="stat__sub" id="metric-model-sub">gemini-3.5-flash-lite</dd></div>
+                <div class="stat"><dt>Total</dt><dd id="metric-total-card">—</dd><dd class="stat__sub" id="metric-status-sub">End to end</dd></div>
+                <div class="stat"><dt>Tokens</dt><dd id="metric-tokens-card">—</dd><dd class="stat__sub" id="metric-tokens-sub">— prompt / — out</dd></div>
+              </dl>
+              <p id="expanded-queries-row" class="details-panel__row" hidden><strong>Query rewrites:</strong> <span id="expanded-queries-list"></span></p>
+              <p id="fallback-used-row" class="details-panel__row" hidden><strong>Fallback used:</strong> <span id="fallback-used-label"></span></p>
+              <details id="prompt-drawer" class="disclosure">
+                <summary class="disclosure__summary">Prompt sent to the model</summary>
+                <pre id="prompt-sent-content" class="code-block">No prompt sent yet.</pre>
               </details>
             </div>
-          </div>
+          </section>
         </div>
-      </details>
 
-      <!-- RESULT SECTION: CITATIONS (No step number, no duplicate Verified x/y badge) -->
-      <details class="collapsible-section" id="section-citations" open>
-        <summary class="section-summary">
-          <div class="section-title-group">
-            <h2 data-rb-blur-text>Citations</h2>
-            <span id="citation-count" class="count-pill">0</span>
-          </div>
-          <div class="summary-right">
-            <span class="chevron-icon" aria-hidden="true"></span>
-          </div>
-        </summary>
-
-        <div class="section-body">
-          <div id="citations-loading" class="skeleton-block hidden" aria-hidden="true">
-            <div class="skeleton-card"></div>
-          </div>
-          <div id="citations-error" class="error-callout hidden"></div>
-          <div id="citations-list" class="citations-list">
-            <div class="empty-state-box">No citations to display yet.</div>
-          </div>
-        </div>
-      </details>
-
-      <!-- RESULT SECTION: RETRIEVED CONTEXT (No step number, tiny legend, DROPPED chunks collapsed by default) -->
-      <details class="collapsible-section" id="section-context" open>
-        <summary class="section-summary">
-          <div class="section-title-group">
-            <h2><span data-rb-blur-text>Retrieved Context</span> (<span id="chunk-count">0</span>)</h2>
-          </div>
-          <div class="summary-right">
-            <span id="context-used-summary" class="state-pill">0 used / 0 retrieved</span>
-            <span class="chevron-icon" aria-hidden="true"></span>
-          </div>
-        </summary>
-
-        <div class="section-body">
-          <div class="context-toolbar">
-            <div class="score-legend" aria-label="Score scale legend">
-              <span class="legend-dot"></span>
-              <span><strong>0.00–1.00 scale</strong> for Dense, Sparse &amp; Rerank bars &middot; <strong>RRF</strong> shown as rank &amp; fusion score</span>
+        <!-- Margin: sources -->
+        <aside class="ask-rail" aria-label="Sources">
+          <section id="section-citations" class="rail-section" aria-labelledby="citations-title">
+            <div class="rail-section__head">
+              <h2 id="citations-title" class="rail-section__title">Sources used <span id="citation-count" class="count-tag">0</span></h2>
             </div>
-            <div class="sort-toggle-group" role="group" aria-label="Sort retrieved chunks">
-              <span class="sort-label">Sort by:</span>
-              <button type="button" class="sort-btn active" data-sort="final_rank" id="sort-final-btn">
-                Final Rank
-              </button>
-              <button type="button" class="sort-btn" data-sort="rerank_score" id="sort-rerank-btn">
-                Rerank Score
-              </button>
+            <div id="citations-loading" class="skeleton" hidden><span class="skeleton__block"></span></div>
+            <div id="citations-error" class="notice notice--danger" hidden></div>
+            <div id="citations-list" class="passages">
+              <p class="rail-empty">Passages the answer cites appear here.</p>
             </div>
-          </div>
+          </section>
 
-          <div id="chunks-loading" class="skeleton-block hidden" aria-hidden="true">
-            <div class="skeleton-card"></div>
-            <div class="skeleton-card"></div>
-          </div>
-          <div id="chunks-error" class="error-callout hidden"></div>
-          <div id="chunks-list" class="chunks-list">
-            <div class="empty-state-box">Run a query to inspect retrieved chunks.</div>
-          </div>
-        </div>
-      </details>
+          <section id="section-context" class="rail-section" aria-labelledby="context-title">
+            <div class="rail-section__head">
+              <h2 id="context-title" class="rail-section__title">All retrieved <span id="chunk-count" class="count-tag">0</span></h2>
+              <span id="context-used-summary" class="rail-section__meta">0 used of 0</span>
+            </div>
+            <div class="sort" role="group" aria-label="Sort passages by">
+              <span class="sort__label" aria-hidden="true">Sort</span>
+              <button type="button" class="sort__btn sort-btn" data-sort="final_rank" id="sort-final-btn" aria-pressed="true">Final rank</button>
+              <button type="button" class="sort__btn sort-btn" data-sort="rerank_score" id="sort-rerank-btn" aria-pressed="false">Rerank score</button>
+            </div>
+            <div id="chunks-loading" class="skeleton" hidden><span class="skeleton__block"></span><span class="skeleton__block"></span></div>
+            <div id="chunks-error" class="notice notice--danger" hidden></div>
+            <div id="chunks-list" class="passages">
+              <p class="rail-empty">Every passage the search found, with its scores, appears here after you ask.</p>
+            </div>
+          </section>
+        </aside>
+      </div>
     </section>
 
-    <!-- =====================================================================
-         TAB 2: EVALUATION HARNESS (Grouped Retrieval & Answer Quality, Sticky Table, Best Highlighted, Failed Questions)
-         ===================================================================== -->
-    <section id="tab-eval" class="tab-panel" role="tabpanel">
-      <div class="eval-subtabs" role="tablist" aria-label="Evaluate Views">
-        <button type="button" class="eval-subtab-btn active" id="eval-subtab-benchmark" data-eval-view="benchmark" role="tab" aria-selected="true">
-          Benchmark
-        </button>
-        <button type="button" class="eval-subtab-btn" id="eval-subtab-bank" data-eval-view="bank" role="tab" aria-selected="false">
-          Question bank <span class="count-pill" id="qb-draft-pill">0</span>
-        </button>
+    <!-- ===================================================== EVALUATE -->
+    <section id="tab-eval" class="tab-panel view view--eval" aria-labelledby="eval-title" hidden>
+      <div class="view-head">
+        <h1 id="eval-title" class="view-head__title">Evaluation</h1>
+        <div class="tabs" role="tablist" aria-label="Evaluation views">
+          <button type="button" class="tabs__tab eval-subtab-btn" id="eval-subtab-benchmark" data-eval-view="benchmark" role="tab" aria-selected="true" aria-controls="eval-benchmark-view">Benchmark</button>
+          <button type="button" class="tabs__tab eval-subtab-btn" id="eval-subtab-bank" data-eval-view="bank" role="tab" aria-selected="false" aria-controls="eval-question-bank-view" tabindex="-1">Question bank <span class="count-tag" id="qb-draft-pill" title="Drafts">0</span></button>
+        </div>
       </div>
 
-      <div id="eval-benchmark-view">
-      <div class="card">
-        <div class="card-header-row">
-          <div>
-            <h2 data-rb-blur-text>Measure quality</h2>
-            <p class="muted-text" id="eval-subtitle-text">
-              Benchmark retrieval and answer accuracy across approved test questions and 4 ablation configurations.
-            </p>
-            <div class="eval-run-meta" id="eval-dataset-badge"></div>
-          </div>
-          <div class="eval-actions">
-            <select id="eval-question-set-select" aria-label="Select Question Set">
-              <option value="golden_only" selected>Question set: Golden only</option>
-              <option value="golden_and_synthetic">Question set: Golden + synthetic</option>
-              <option value="synthetic_only">Question set: Synthetic only</option>
-              <option value="one_document">Question set: One document</option>
+      <div id="eval-benchmark-view" role="tabpanel" aria-labelledby="eval-subtab-benchmark">
+        <p class="view-head__lede" id="eval-subtitle-text">Retrieval and answer quality across the approved test questions and four retrieval setups.</p>
+        <div class="eval-meta" id="eval-dataset-badge"></div>
+
+        <div class="toolbar">
+          <label class="field field--inline"><span class="field__label">Question set</span>
+            <select id="eval-question-set-select" class="select">
+              <option value="golden_only" selected>Golden only</option>
+              <option value="golden_and_synthetic">Golden + synthetic</option>
+              <option value="synthetic_only">Synthetic only</option>
+              <option value="one_document">One document</option>
             </select>
-            <select id="eval-question-doc-select" class="hidden" aria-label="Select Document for Benchmark"></select>
-            <select id="ablation-config-select" aria-label="Select Ablation Configuration">
-              <option value="hybrid_rrf_rerank" selected>Hybrid (RRF) + Rerank</option>
-              <option value="hybrid_rrf">Hybrid Search (RRF)</option>
-              <option value="sparse_only">Sparse Only (tsvector)</option>
-              <option value="dense_only">Dense Only (pgvector)</option>
+          </label>
+          <label class="field field--inline" id="eval-question-doc-field" hidden><span class="field__label">Document</span>
+            <select id="eval-question-doc-select" class="select"></select>
+          </label>
+          <label class="field field--inline"><span class="field__label">Setup</span>
+            <select id="ablation-config-select" class="select">
+              <option value="hybrid_rrf_rerank" selected>Hybrid (RRF) + rerank</option>
+              <option value="hybrid_rrf">Hybrid (RRF)</option>
+              <option value="sparse_only">Keyword only (tsvector)</option>
+              <option value="dense_only">Vector only (pgvector)</option>
             </select>
-            <button type="button" id="run-selected-eval-btn" class="secondary-btn">
-              Run selected
-            </button>
-            <button type="button" id="run-eval-btn" class="primary-btn">
-              Run all 4
-            </button>
+          </label>
+          <div class="toolbar__actions">
+            <button type="button" id="run-selected-eval-btn" class="btn btn--ghost">Run selected</button>
+            <button type="button" id="run-eval-btn" class="btn btn--primary">Run all 4</button>
           </div>
         </div>
 
-        <div id="eval-loading" class="skeleton-block hidden" aria-hidden="true">
-          <div class="skeleton-card"></div>
-        </div>
-        <div id="eval-error" class="error-callout hidden" role="alert"></div>
+        <div id="eval-loading" class="skeleton" hidden><span class="skeleton__block"></span></div>
+        <div id="eval-error" class="notice notice--danger" role="alert" hidden></div>
+        <div id="eval-report-warning" class="notice notice--warn" role="note" hidden><strong>These are not real model scores.</strong> <span></span></div>
+        <div id="eval-config-missing" class="notice" role="status" hidden></div>
 
-        <div id="eval-report-warning" class="warning-callout hidden" role="note">
-          <strong>These are not real model scores.</strong> <span></span>
-        </div>
-
-        <div id="eval-config-missing" class="info-banner hidden" role="status"></div>
-
-        <!-- Grouped Metrics: "Retrieval" (3 cards) and "Answer quality" (4 cards) with NO orphan card (A.4) -->
-        <div id="eval-kpi-groups" class="eval-kpi-groups">
-          <div class="eval-metric-group">
-            <div class="eval-group-title">Retrieval</div>
-            <div class="eval-group-grid eval-grid-3" id="eval-retrieval-kpis"></div>
-          </div>
-          <div class="eval-metric-group">
-            <div class="eval-group-title">Answer quality</div>
-            <div class="eval-group-grid eval-grid-4" id="eval-answer-kpis"></div>
-          </div>
+        <div id="eval-kpi-groups" class="kpis">
+          <section class="kpis__group" aria-labelledby="kpi-ret-title">
+            <h2 id="kpi-ret-title" class="kpis__title">Retrieval</h2>
+            <dl class="kpis__list" id="eval-retrieval-kpis"></dl>
+          </section>
+          <section class="kpis__group" aria-labelledby="kpi-ans-title">
+            <h2 id="kpi-ans-title" class="kpis__title">Answers</h2>
+            <dl class="kpis__list" id="eval-answer-kpis"></dl>
+          </section>
         </div>
 
-        <h3>Ablation Comparison</h3>
-        <div class="table-wrap table-scroll-sticky">
-          <table class="data-table ablation-comparison-table" id="ablation-table">
-            <thead>
-              <tr>
-                <th class="sticky-col">Configuration</th>
-                <th>Recall@1</th>
-                <th>Recall@3</th>
-                <th>Recall@5</th>
-                <th>MRR@5</th>
-                <th>nDCG@5</th>
-                <th>Answer Acc</th>
-                <th>Faithfulness</th>
-                <th>Citation Recall</th>
-                <th>Abstention Acc</th>
-                <th>Retrieval latency (excl. LLM)</th>
-              </tr>
-            </thead>
-            <tbody id="ablation-tbody"></tbody>
-          </table>
-        </div>
-
-        <h3>By Question Type</h3>
-        <div id="type-cards" class="category-grid"></div>
-
-        <h3>By Question Category</h3>
-        <div id="category-cards" class="category-grid"></div>
-      </div>
-
-      <!-- Expandable Failed Questions List (A.4: question, expected, got, config) -->
-      <details class="collapsible-section" id="failed-questions-section" open>
-        <summary class="section-summary">
-          <div class="section-title-group">
-            <h3>Failed questions</h3>
-            <span id="failed-questions-count" class="count-pill">0</span>
-          </div>
-          <div class="summary-right">
-            <span class="muted-text" id="failed-config-label">Hybrid (RRF) + Rerank</span>
-            <span class="chevron-icon" aria-hidden="true"></span>
-          </div>
-        </summary>
-        <div class="section-body">
-          <div class="table-wrap">
-            <table class="data-table" id="failed-questions-table">
+        <section class="eval-block" aria-labelledby="ablation-title">
+          <h2 id="ablation-title" class="section-title section-title--sm">Retrieval setups compared</h2>
+          <p class="eval-block__note">Best value in each column is underlined. The selected setup is marked.</p>
+          <div class="table-wrap table-wrap--scroll" tabindex="0" role="region" aria-label="Retrieval setups compared, scrollable">
+            <table class="data-table data-table--num" id="ablation-table">
               <thead>
                 <tr>
-                  <th>ID</th>
-                  <th>Question</th>
-                  <th>Expected</th>
-                  <th>Got</th>
-                  <th>Config</th>
-                  <th>Action</th>
+                  <th scope="col" class="sticky-col">Setup</th>
+                  <th scope="col">Recall@1</th><th scope="col">Recall@3</th><th scope="col">Recall@5</th>
+                  <th scope="col">MRR@5</th><th scope="col">nDCG@5</th><th scope="col">Answer acc.</th>
+                  <th scope="col">Faithfulness</th><th scope="col">Citation recall</th><th scope="col">Abstention acc.</th>
+                  <th scope="col">Search latency</th>
                 </tr>
               </thead>
+              <tbody id="ablation-tbody"></tbody>
+            </table>
+          </div>
+        </section>
+
+        <div class="eval-split">
+          <section class="eval-block" aria-labelledby="bytype-title">
+            <h2 id="bytype-title" class="section-title section-title--sm">By question type</h2>
+            <div id="type-cards" class="breakdown"></div>
+          </section>
+          <section class="eval-block" aria-labelledby="bycat-title">
+            <h2 id="bycat-title" class="section-title section-title--sm">By category</h2>
+            <div id="category-cards" class="breakdown"></div>
+          </section>
+        </div>
+
+        <details class="disclosure disclosure--block" id="failed-questions-section" open>
+          <summary class="disclosure__summary">
+            <span class="disclosure__title">Questions that missed <span id="failed-questions-count" class="count-tag">0</span></span>
+            <span class="disclosure__meta" id="failed-config-label">Hybrid (RRF) + rerank</span>
+          </summary>
+          <div class="table-wrap">
+            <table class="data-table data-table--stack" id="failed-questions-table">
+              <thead><tr><th scope="col">ID</th><th scope="col">Question</th><th scope="col">Expected</th><th scope="col">Got</th><th scope="col">Setup</th><th scope="col"><span class="sr-only">Actions</span></th></tr></thead>
               <tbody id="failed-questions-tbody"></tbody>
             </table>
           </div>
-        </div>
-      </details>
+        </details>
 
-      <div class="card">
-        <div class="card-header-row">
-          <h3>Per-Question Results</h3>
-          <div class="filter-bar">
-            <select id="eval-category-filter" aria-label="Filter by Question Category">
-              <option value="all">All Categories</option>
-              <option value="exact_lookup">Exact Lookup</option>
-              <option value="semantic_conceptual">Semantic / Conceptual</option>
-              <option value="multi_hop">Multi-Hop Synthesis</option>
-              <option value="paraphrase">Paraphrase</option>
-              <option value="unanswerable">Unanswerable Trap</option>
-            </select>
-            <input type="text" id="eval-search-filter" placeholder="Filter questions..." aria-label="Search Evaluation Questions" />
-          </div>
-        </div>
-        <div class="table-wrap">
-          <table class="data-table" id="questions-table">
-            <thead>
-              <tr>
-                <th>ID</th>
-                <th>Category</th>
-                <th>Question</th>
-                <th>Ground-Truth Chunks</th>
-                <th>Top Retrieved</th>
-                <th>Recall@5</th>
-                <th>MRR@5</th>
-                <th>Answer Acc</th>
-                <th>Action</th>
-              </tr>
-            </thead>
-            <tbody id="questions-tbody"></tbody>
-          </table>
-        </div>
-      </div>
-      </div>
-
-      <!-- QUESTION BANK VIEW -->
-      <div id="eval-question-bank-view" class="hidden">
-        <div class="card">
-          <div class="card-header-row">
-            <div>
-              <h2>Question bank</h2>
-              <p class="muted-text" id="qb-counts-bar">Loading questions...</p>
-            </div>
-            <div class="eval-actions">
-              <span id="qb-demo-badge" class="badge badge-muted hidden">Read-only (DEMO_MODE)</span>
-              <button type="button" id="qb-approve-visible-btn" class="secondary-btn">Approve all visible</button>
-              <button type="button" id="qb-add-toggle-btn" class="primary-btn">+ Add question</button>
-            </div>
-          </div>
-
-          <div class="filter-bar qb-filters">
-            <select id="qb-filter-doc" aria-label="Filter by Document"><option value="all">All Docs</option></select>
-            <select id="qb-filter-type" aria-label="Filter by Type">
-              <option value="all">All Types</option>
-              <option value="single_chunk">Single Chunk</option>
-              <option value="paraphrase">Paraphrase</option>
-              <option value="multi_chunk">Multi-Chunk</option>
-              <option value="unanswerable">Unanswerable</option>
-            </select>
-            <select id="qb-filter-source" aria-label="Filter by Source">
-              <option value="all">All Sources</option>
-              <option value="golden">Golden</option>
-              <option value="synthetic">Synthetic</option>
-            </select>
-            <select id="qb-filter-status" aria-label="Filter by Status">
-              <option value="all">All Statuses</option>
-              <option value="draft">Draft</option>
-              <option value="approved">Approved</option>
-              <option value="rejected">Rejected</option>
-              <option value="needs_review">Needs Review</option>
-            </select>
-          </div>
-
-          <form id="qb-add-form" class="qb-add-form hidden">
-            <h3>Add question manually</h3>
-            <div class="qb-form-grid">
-              <label>Question <input type="text" id="qb-new-question" required maxlength="200" placeholder="Must end with ?" /></label>
-              <label>Type
-                <select id="qb-new-type">
-                  <option value="single_chunk">single_chunk</option>
-                  <option value="paraphrase">paraphrase</option>
-                  <option value="multi_chunk">multi_chunk</option>
-                  <option value="unanswerable">unanswerable</option>
+        <section class="eval-block" aria-labelledby="perq-title">
+          <div class="eval-block__head">
+            <h2 id="perq-title" class="section-title section-title--sm">Every question</h2>
+            <div class="toolbar toolbar--tight">
+              <label class="field field--inline"><span class="field__label">Category</span>
+                <select id="eval-category-filter" class="select">
+                  <option value="all">All categories</option>
+                  <option value="exact_lookup">Exact lookup</option>
+                  <option value="semantic_conceptual">Semantic / conceptual</option>
+                  <option value="multi_hop">Multi-hop</option>
+                  <option value="paraphrase">Paraphrase</option>
+                  <option value="unanswerable">Unanswerable</option>
                 </select>
               </label>
-              <label>Document <select id="qb-new-doc"></select></label>
-              <label>Gold Chunk(s) <select id="qb-new-chunks" multiple size="3"></select></label>
-              <label>Expected Answer <input type="text" id="qb-new-answer" placeholder="Short expected answer (or ABSTAIN)" /></label>
-              <label>Key Facts (comma-separated) <input type="text" id="qb-new-facts" placeholder="fact1, fact2" /></label>
+              <label class="field field--inline"><span class="field__label">Search</span>
+                <input type="search" id="eval-search-filter" class="input" placeholder="ID, words, chunk…" autocomplete="off" />
+              </label>
             </div>
-            <div class="qb-form-actions">
-              <button type="submit" class="primary-btn">Save question</button>
-              <button type="button" id="qb-add-cancel-btn" class="secondary-btn">Cancel</button>
-            </div>
-          </form>
-
-          <div class="qb-split-layout">
-            <div class="table-wrap qb-table-wrap">
-              <table class="data-table" id="qb-table">
-                <thead>
-                  <tr>
-                    <th>Question</th>
-                    <th>Type</th>
-                    <th>Doc</th>
-                    <th>Source</th>
-                    <th>Status</th>
-                    <th>Actions</th>
-                  </tr>
-                </thead>
-                <tbody id="qb-tbody"></tbody>
-              </table>
-            </div>
-
-            <aside id="qb-preview-panel" class="qb-preview-panel hidden" aria-label="Question Preview and Editor">
-              <div class="qb-preview-header">
-                <strong id="qb-preview-id">Question</strong>
-                <button type="button" id="qb-preview-close" class="secondary-btn btn-xs">Close</button>
-              </div>
-              <div id="qb-preview-gold-chunks" class="qb-gold-chunks"></div>
-              <form id="qb-edit-form" class="qb-edit-form">
-                <label>Question <textarea id="qb-edit-question" rows="2"></textarea></label>
-                <label>Expected Answer <textarea id="qb-edit-answer" rows="2"></textarea></label>
-                <label>Key Facts (comma-separated) <input type="text" id="qb-edit-facts" /></label>
-                <label>Gold Chunk Picker <select id="qb-edit-chunks" multiple size="3"></select></label>
-                <div class="qb-form-actions">
-                  <button type="submit" class="primary-btn btn-xs">Save changes</button>
-                  <button type="button" id="qb-edit-approve" class="secondary-btn btn-xs">Approve</button>
-                  <button type="button" id="qb-edit-reject" class="secondary-btn btn-xs">Reject</button>
-                </div>
-              </form>
-            </aside>
           </div>
+          <p class="eval-block__note" id="questions-count-note"></p>
+          <div class="table-wrap">
+            <table class="data-table data-table--stack" id="questions-table">
+              <thead><tr><th scope="col">ID</th><th scope="col">Category</th><th scope="col">Question</th><th scope="col">Gold passages</th><th scope="col">Top retrieved</th><th scope="col">Recall@5</th><th scope="col">MRR@5</th><th scope="col">Answer acc.</th><th scope="col"><span class="sr-only">Actions</span></th></tr></thead>
+              <tbody id="questions-tbody"></tbody>
+            </table>
+          </div>
+        </section>
+      </div>
+
+      <!-- Question bank -->
+      <div id="eval-question-bank-view" role="tabpanel" aria-labelledby="eval-subtab-bank" hidden>
+        <div class="bank-head">
+          <p class="view-head__lede" id="qb-counts-bar">Loading questions…</p>
+          <div class="toolbar__actions">
+            <span id="qb-demo-badge" class="status-tag" hidden>Read-only (demo mode)</span>
+            <button type="button" id="qb-approve-visible-btn" class="btn btn--ghost">Approve all shown</button>
+            <button type="button" id="qb-add-toggle-btn" class="btn btn--primary" aria-expanded="false" aria-controls="qb-add-form">Add a question</button>
+          </div>
+        </div>
+
+        <div class="toolbar">
+          <label class="field field--inline"><span class="field__label">Document</span><select id="qb-filter-doc" class="select"><option value="all">All documents</option></select></label>
+          <label class="field field--inline"><span class="field__label">Type</span>
+            <select id="qb-filter-type" class="select"><option value="all">All types</option><option value="single_chunk">Single passage</option><option value="paraphrase">Paraphrase</option><option value="multi_chunk">Multi-passage</option><option value="unanswerable">Unanswerable</option></select></label>
+          <label class="field field--inline"><span class="field__label">Source</span>
+            <select id="qb-filter-source" class="select"><option value="all">All sources</option><option value="golden">Golden</option><option value="synthetic">Synthetic</option></select></label>
+          <label class="field field--inline"><span class="field__label">Status</span>
+            <select id="qb-filter-status" class="select"><option value="all">All statuses</option><option value="draft">Draft</option><option value="approved">Approved</option><option value="rejected">Rejected</option><option value="needs_review">Needs review</option></select></label>
+        </div>
+
+        <form id="qb-add-form" class="panel form-panel" hidden>
+          <h2 class="section-title section-title--sm">Add a question</h2>
+          <div class="form-grid">
+            <label class="field field--wide"><span class="field__label">Question</span><input type="text" id="qb-new-question" class="input" required maxlength="200" placeholder="Must end with a question mark" autocomplete="off" /></label>
+            <label class="field"><span class="field__label">Type</span>
+              <select id="qb-new-type" class="select"><option value="single_chunk">Single passage</option><option value="paraphrase">Paraphrase</option><option value="multi_chunk">Multi-passage</option><option value="unanswerable">Unanswerable</option></select></label>
+            <label class="field"><span class="field__label">Document</span><select id="qb-new-doc" class="select"></select></label>
+            <label class="field field--wide"><span class="field__label">Gold passages</span><select id="qb-new-chunks" class="select select--multi" multiple size="4"></select></label>
+            <label class="field"><span class="field__label">Expected answer</span><input type="text" id="qb-new-answer" class="input" placeholder="Short answer, or ABSTAIN" autocomplete="off" /></label>
+            <label class="field"><span class="field__label">Key facts (comma-separated)</span><input type="text" id="qb-new-facts" class="input" placeholder="fact one, fact two" autocomplete="off" /></label>
+          </div>
+          <div class="form-actions">
+            <button type="submit" class="btn btn--primary">Save question</button>
+            <button type="button" id="qb-add-cancel-btn" class="btn btn--ghost">Cancel</button>
+          </div>
+        </form>
+
+        <div class="bank-layout">
+          <div class="table-wrap">
+            <table class="data-table data-table--stack" id="qb-table">
+              <thead><tr><th scope="col">Question</th><th scope="col">Type</th><th scope="col">Document</th><th scope="col">Source</th><th scope="col">Status</th><th scope="col"><span class="sr-only">Actions</span></th></tr></thead>
+              <tbody id="qb-tbody"></tbody>
+            </table>
+          </div>
+
+          <aside id="qb-preview-panel" class="panel bank-preview" aria-labelledby="qb-preview-id" hidden>
+            <div class="bank-preview__head">
+              <h2 id="qb-preview-id" class="bank-preview__title" tabindex="-1">Question</h2>
+              <button type="button" id="qb-preview-close" class="btn btn--ghost">Close</button>
+            </div>
+            <div id="qb-preview-gold-chunks" class="passages"></div>
+            <form id="qb-edit-form" class="form-stack">
+              <label class="field"><span class="field__label">Question</span><textarea id="qb-edit-question" class="input" rows="2"></textarea></label>
+              <label class="field"><span class="field__label">Expected answer</span><textarea id="qb-edit-answer" class="input" rows="2"></textarea></label>
+              <label class="field"><span class="field__label">Key facts (comma-separated)</span><input type="text" id="qb-edit-facts" class="input" autocomplete="off" /></label>
+              <label class="field"><span class="field__label">Gold passages</span><select id="qb-edit-chunks" class="select select--multi" multiple size="4"></select></label>
+              <div class="form-actions">
+                <button type="submit" class="btn btn--primary">Save changes</button>
+                <button type="button" id="qb-edit-approve" class="btn btn--ghost">Approve</button>
+                <button type="button" id="qb-edit-reject" class="btn btn--ghost">Reject</button>
+              </div>
+            </form>
+          </aside>
         </div>
       </div>
     </section>
 
-    <!-- =====================================================================
-         TAB 3: CORPUS & DOCUMENT INGESTION (A.5: Summary line, search box, identical card layout, View chunks, Delete confirm, Index document + progress + toast)
-         ===================================================================== -->
-    <section id="tab-corpus" class="tab-panel" role="tabpanel">
-      <div class="playground-grid">
-        <div class="col-answer">
-          <div class="card">
-            <div class="card-header-row">
-              <div>
-                <h2 data-rb-blur-text>Manage your corpus</h2>
-                <p class="corpus-summary-line" id="corpus-summary-line">8 documents &middot; 35 chunks</p>
-              </div>
-              <button type="button" id="refresh-docs-btn" class="secondary-btn">Refresh</button>
+    <!-- ===================================================== DOCUMENTS -->
+    <section id="tab-corpus" class="tab-panel view view--docs" aria-labelledby="docs-title" hidden>
+      <div class="docs-layout">
+        <div class="docs-main">
+          <div class="view-head view-head--row">
+            <div>
+              <h1 id="docs-title" class="view-head__title">Documents</h1>
+              <p class="view-head__lede" id="corpus-summary-line">Loading documents…</p>
             </div>
-
-            <div class="doc-search-row">
-              <input
-                type="text"
-                id="doc-search-input"
-                placeholder="Search documents by title, ID, or source..."
-                aria-label="Search indexed documents"
-              />
-            </div>
-
-            <div id="docs-loading" class="skeleton-block hidden" aria-hidden="true">
-              <div class="skeleton-card"></div>
-            </div>
-            <div id="docs-error" class="error-callout hidden" role="alert"></div>
-
-            <div id="sandbox-docs-section" class="docs-section">
-              <h3 class="docs-section-heading">Your documents <span class="muted-text">(private, deleted after 24 hours)</span></h3>
-              <div id="sandbox-documents-list" class="documents-list"></div>
-            </div>
-
-            <div id="sample-docs-section" class="docs-section">
-              <h3 class="docs-section-heading">Sample library</h3>
-              <div id="documents-list" class="documents-list"></div>
-            </div>
+            <button type="button" id="refresh-docs-btn" class="btn btn--ghost">Refresh</button>
           </div>
+          <label class="field"><span class="field__label">Search documents</span>
+            <input type="search" id="doc-search-input" class="input" placeholder="Title, ID or source…" autocomplete="off" />
+          </label>
+
+          <div id="docs-loading" class="skeleton" hidden><span class="skeleton__block"></span></div>
+          <div id="docs-error" class="notice notice--danger" role="alert" hidden></div>
+
+          <section id="sandbox-docs-section" class="doc-group" aria-labelledby="sandbox-docs-title">
+            <h2 id="sandbox-docs-title" class="doc-group__title">Your documents <span class="doc-group__note">Private to this browser, deleted after 24 hours</span></h2>
+            <ul id="sandbox-documents-list" class="doc-list"></ul>
+          </section>
+
+          <section id="sample-docs-section" class="doc-group" aria-labelledby="sample-docs-title">
+            <h2 id="sample-docs-title" class="doc-group__title">Sample library</h2>
+            <ul id="documents-list" class="doc-list"></ul>
+          </section>
         </div>
 
-        <div class="col-chunks">
-          <div class="card">
-            <h2 data-rb-blur-text id="upload-panel-heading">Upload documents</h2>
-            <div id="sandbox-privacy-note" class="info-banner hidden" role="note">
+        <aside class="docs-side" aria-labelledby="upload-panel-heading">
+          <div class="panel upload">
+            <h2 id="upload-panel-heading" class="section-title section-title--sm">Add a document</h2>
+            <div id="sandbox-privacy-note" class="notice notice--warn" role="note" hidden>
               Don&rsquo;t upload sensitive or personal data. Documents are private to this browser session and are deleted after 24 hours.
             </div>
             <div id="ingest-upload-panel">
-            <p class="muted-text" id="upload-panel-desc">
-              Upload a <code>.md</code> or <code>.txt</code> file, paste text, or load a sample document to index it into your private sandbox.
-            </p>
-            <div class="sandbox-toolbar">
-              <button type="button" id="load-sample-doc-btn" class="secondary-btn btn-xs">
-                Load a sample document
-              </button>
-              <span class="muted-text" id="sandbox-limits-hint">Max 3 docs &middot; 100 KB each &middot; 20 chunks total</span>
-            </div>
-            <div class="file-upload-dropzone" id="file-dropzone">
-              <input type="file" id="file-upload-input" accept=".md,.txt,.markdown" aria-label="Upload document file" />
-              <div class="dropzone-label">
-                <strong>Choose a file</strong> or drag &amp; drop it here
-                <div class="muted-text" id="uploaded-file-status">.md, .txt files supported</div>
+              <p class="upload__desc" id="upload-panel-desc">Upload a <code>.md</code> or <code>.txt</code> file, paste text, or load a sample document. It’s split into passages and indexed right away.</p>
+              <div class="upload__tools">
+                <button type="button" id="load-sample-doc-btn" class="btn btn--ghost">Load a sample document</button>
+                <span class="upload__limits" id="sandbox-limits-hint">Up to 3 documents, 100&nbsp;KB each, 20 passages in total</span>
               </div>
-            </div>
-            <form id="ingest-form" class="ingest-form">
-              <label id="ingest-id-label">
-                <span>Document ID (optional)</span>
-                <input type="text" id="ingest-id" placeholder="e.g. doc_09_nimbus_bikeshare" value="" />
-              </label>
-              <label>
-                <span>Document Title (optional &mdash; falls back to # H1, then filename)</span>
-                <input type="text" id="ingest-title" placeholder="e.g. Willow Creek Community Garden Guide" value="" />
-              </label>
-              <label id="ingest-source-label">
-                <span>Source (optional)</span>
-                <input type="text" id="ingest-source" placeholder="e.g. nimbus-bikeshare.md" value="" />
-              </label>
-              <label>
-                <span>Content</span>
-                <textarea id="ingest-content" rows="8" required placeholder="Paste Markdown or plain text content, or choose a file above..."></textarea>
-              </label>
+              <div class="dropzone" id="file-dropzone">
+                <input type="file" id="file-upload-input" class="dropzone__input" accept=".md,.txt,.markdown" aria-describedby="uploaded-file-status" />
+                <label for="file-upload-input" class="dropzone__label"><strong>Choose a file</strong> or drop it here</label>
+                <span class="dropzone__status" id="uploaded-file-status" aria-live="polite">.md and .txt files</span>
+              </div>
+              <form id="ingest-form" class="form-stack">
+                <label class="field" id="ingest-id-label"><span class="field__label">Document ID <span class="field__opt">optional</span></span>
+                  <input type="text" id="ingest-id" class="input" placeholder="doc_09_nimbus_bikeshare" autocomplete="off" spellcheck="false" /></label>
+                <label class="field"><span class="field__label">Title <span class="field__opt">optional, falls back to the first # heading, then the file name</span></span>
+                  <input type="text" id="ingest-title" class="input" placeholder="Willow Creek Community Garden Guide" autocomplete="off" /></label>
+                <label class="field" id="ingest-source-label"><span class="field__label">Source <span class="field__opt">optional</span></span>
+                  <input type="text" id="ingest-source" class="input" placeholder="nimbus-bikeshare.md" autocomplete="off" spellcheck="false" /></label>
+                <label class="field"><span class="field__label">Content</span>
+                  <textarea id="ingest-content" class="input input--area" rows="8" required placeholder="Paste Markdown or plain text, or choose a file above…"></textarea></label>
 
-              <!-- Upload Progress Bar (A.5) -->
-              <div id="ingest-progress-box" class="ingest-progress-box hidden" role="status" aria-live="polite">
-                <div class="ingest-progress-label" id="ingest-progress-label">Chunking, embedding &amp; indexing document...</div>
-                <div class="ingest-progress-track">
-                  <div class="ingest-progress-fill" id="ingest-progress-fill"></div>
+                <div id="ingest-progress-box" class="bar-progress" role="status" aria-live="polite" hidden>
+                  <span class="bar-progress__label" id="ingest-progress-label">Splitting and indexing…</span>
+                  <span class="bar-progress__track"><span class="bar-progress__fill" id="ingest-progress-fill"></span></span>
                 </div>
-              </div>
 
-              <button type="submit" id="ingest-submit-btn" class="primary-btn">
-                Index document
-              </button>
-              <div id="ingest-feedback" class="ingest-feedback hidden" role="status"></div>
-              <div id="sandbox-post-ingest" class="sandbox-post-ingest hidden">
-                <button type="button" id="ask-sandbox-btn" class="secondary-btn">
-                  Ask about this document
-                </button>
-                <div id="sandbox-suggestions-box" class="sandbox-suggestions-box hidden"></div>
-              </div>
-            </form>
+                <button type="submit" id="ingest-submit-btn" class="btn btn--primary btn--block">Index document</button>
+                <div id="ingest-feedback" class="ingest-feedback" role="status" hidden></div>
+                <div id="sandbox-post-ingest" class="post-ingest" hidden>
+                  <button type="button" id="ask-sandbox-btn" class="btn btn--ghost">Ask about this document</button>
+                  <div id="sandbox-suggestions-box" class="post-ingest__suggestions" hidden></div>
+                </div>
+              </form>
             </div>
           </div>
-        </div>
+        </aside>
       </div>
     </section>
   </main>
 
-  <footer class="app-footer">
-    <span class="muted-text">RAG Workbench</span>
-    <div class="footer-admin-controls">
-      <span id="admin-badge" class="badge badge-accent hidden">Admin</span>
-      <button type="button" id="admin-logout-btn" class="footer-link-btn hidden">Sign out</button>
-      <button type="button" id="admin-login-link" class="footer-link-btn hidden">Admin</button>
+  <footer class="site-footer">
+    <div class="site-footer__inner">
+      <p class="site-footer__stack">RAG Workbench · FastAPI, PostgreSQL with pgvector and tsvector, cross-encoder reranker</p>
+      <div class="site-footer__admin">
+        <span id="admin-badge" class="status-tag" hidden>Admin</span>
+        <button type="button" id="admin-logout-btn" class="btn btn--quiet" hidden>Sign out</button>
+        <button type="button" id="admin-login-link" class="btn btn--quiet" hidden>Admin sign-in</button>
+      </div>
     </div>
   </footer>
 
-  <!-- Modal for Admin Sign-In -->
-  <div id="admin-login-modal" class="modal-backdrop hidden" role="dialog" aria-modal="true" aria-labelledby="admin-login-title">
-    <div class="modal-card modal-sm">
-      <div class="modal-header">
-        <h3 id="admin-login-title">Admin Sign In</h3>
-        <button type="button" class="secondary-btn btn-xs" id="close-admin-modal-btn">Close</button>
+  <!-- Dialogs -->
+  <dialog id="admin-login-modal" class="dialog dialog--sm" aria-labelledby="admin-login-title">
+    <form id="admin-login-form" class="dialog__form">
+      <div class="dialog__head">
+        <h2 id="admin-login-title" class="dialog__title">Admin sign-in</h2>
+        <button type="button" class="btn btn--ghost" id="close-admin-modal-btn">Close</button>
       </div>
-      <form id="admin-login-form">
-        <div class="modal-body">
-          <p class="muted-text">Enter the server admin token to unlock document uploads, deletion, and eval runs.</p>
-          <label class="admin-token-label">
-            <span>Admin Token</span>
-            <input type="password" id="admin-token-input" autocomplete="current-password" required placeholder="Enter admin token..." />
-          </label>
-          <div id="admin-login-error" class="error-callout hidden" role="alert"></div>
-        </div>
-        <div class="modal-footer">
-          <button type="button" class="secondary-btn" id="cancel-admin-btn">Cancel</button>
-          <button type="submit" class="primary-btn" id="submit-admin-btn">Sign in</button>
-        </div>
-      </form>
+      <div class="dialog__body">
+        <p class="dialog__text">Enter the server’s admin token to upload and delete documents and run evaluations.</p>
+        <label class="field"><span class="field__label">Admin token</span>
+          <input type="password" id="admin-token-input" class="input" autocomplete="current-password" required /></label>
+        <div id="admin-login-error" class="notice notice--danger" role="alert" hidden></div>
+      </div>
+      <div class="dialog__foot">
+        <button type="button" class="btn btn--ghost" id="cancel-admin-btn">Cancel</button>
+        <button type="submit" class="btn btn--primary" id="submit-admin-btn">Sign in</button>
+      </div>
+    </form>
+  </dialog>
+
+  <dialog id="doc-chunks-modal" class="dialog dialog--lg" aria-labelledby="doc-chunks-modal-title">
+    <div class="dialog__head">
+      <div>
+        <h2 id="doc-chunks-modal-title" class="dialog__title">Passages</h2>
+        <p class="dialog__sub" id="doc-chunks-modal-sub"></p>
+      </div>
+      <button type="button" class="btn btn--ghost" id="close-chunks-modal-btn">Close</button>
     </div>
-  </div>
+    <div class="dialog__body passages" id="doc-chunks-modal-body"></div>
+  </dialog>
 
-  <!-- Modal for "View chunks" per document (A.5) -->
-  <div id="doc-chunks-modal" class="modal-backdrop hidden" role="dialog" aria-modal="true" aria-labelledby="doc-chunks-modal-title">
-    <div class="modal-card modal-lg">
-      <div class="modal-header">
-        <div>
-          <h3 id="doc-chunks-modal-title">Document Chunks</h3>
-          <p class="muted-text" id="doc-chunks-modal-sub"></p>
-        </div>
-        <button type="button" class="secondary-btn btn-xs" id="close-chunks-modal-btn" aria-label="Close chunks viewer">
-          Close
-        </button>
-      </div>
-      <div class="modal-body" id="doc-chunks-modal-body"></div>
+  <dialog id="delete-confirm-modal" class="dialog dialog--sm" aria-labelledby="delete-modal-title" aria-describedby="delete-modal-desc">
+    <div class="dialog__head"><h2 id="delete-modal-title" class="dialog__title">Delete this document?</h2></div>
+    <div class="dialog__body"><p id="delete-modal-desc" class="dialog__text">The document and all of its indexed passages will be removed.</p></div>
+    <div class="dialog__foot">
+      <button type="button" class="btn btn--ghost" id="cancel-delete-btn">Cancel</button>
+      <button type="button" class="btn btn--danger" id="confirm-delete-btn">Delete document</button>
     </div>
-  </div>
+  </dialog>
 
-  <!-- Confirmation Dialog Modal for "Delete" document (A.5) -->
-  <div id="delete-confirm-modal" class="modal-backdrop hidden" role="dialog" aria-modal="true" aria-labelledby="delete-modal-title">
-    <div class="modal-card modal-sm">
-      <div class="modal-header">
-        <h3 id="delete-modal-title">Delete document?</h3>
-      </div>
-      <div class="modal-body">
-        <p id="delete-modal-desc" class="muted-text">
-          Are you sure you want to remove this document and all of its indexed chunks from the corpus?
-        </p>
-      </div>
-      <div class="modal-footer">
-        <button type="button" class="secondary-btn" id="cancel-delete-btn">Cancel</button>
-        <button type="button" class="danger-btn" id="confirm-delete-btn">Delete document</button>
-      </div>
-    </div>
-  </div>
+  <div id="toast-container" class="toasts" aria-live="polite" aria-atomic="false"></div>
 
-  <!-- Toast Notification Container (A.5) -->
-  <div id="toast-container" class="toast-container" aria-live="polite" aria-atomic="true"></div>
-
-  <script src="/static/reactbits_fx.js?v=2"></script>
-  <script src="/static/app.js?v=5"></script>
+  <script src="/static/app.js?v=6" defer></script>
 </body>
 </html>

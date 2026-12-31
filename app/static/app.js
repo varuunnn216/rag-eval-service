@@ -1,3 +1,4 @@
+/* RAG Workbench front end. Plain JS, no build step, no inline handlers (CSP: script-src 'self'). */
 const STORAGE_KEY = "rag_pipeline_settings_v1";
 
 const DEFAULT_SETTINGS = {
@@ -16,17 +17,17 @@ const DEFAULT_SETTINGS = {
 };
 
 const ABLATION_LABELS = {
-  dense_only: "Dense Only (pgvector)",
-  sparse_only: "Sparse Only (tsvector)",
-  hybrid_rrf: "Hybrid Search (RRF)",
-  hybrid_rrf_rerank: "Hybrid (RRF) + Rerank",
+  dense_only: "Vector only (pgvector)",
+  sparse_only: "Keyword only (tsvector)",
+  hybrid_rrf: "Hybrid (RRF)",
+  hybrid_rrf_rerank: "Hybrid (RRF) + rerank",
 };
 
 const ABLATION_SHORT_LABELS = {
-  dense_only: "Dense Only",
-  sparse_only: "Sparse Only",
-  hybrid_rrf: "Hybrid RRF",
-  hybrid_rrf_rerank: "Hybrid + Rerank",
+  dense_only: "Vector only",
+  sparse_only: "Keyword only",
+  hybrid_rrf: "Hybrid",
+  hybrid_rrf_rerank: "Hybrid + rerank",
 };
 
 let currentSettings = { ...DEFAULT_SETTINGS, documentIds: [] };
@@ -52,88 +53,6 @@ function syncRequestJson(method, url, payload = null) {
   }
   throw new Error(`HTTP ${xhr.status}`);
 }
-
-document.addEventListener("DOMContentLoaded", async () => {
-  const urlParams = new URLSearchParams(window.location.search);
-  const isScreenshot = urlParams.get("screenshot") === "1";
-  const vwParam = urlParams.get("vw");
-  if (isScreenshot) {
-    document.documentElement.dataset.screenshot = "1";
-  }
-  if (vwParam) {
-    document.documentElement.dataset.vw = vwParam;
-  }
-
-  initTabs();
-  loadSettingsFromStorage();
-  initPlaygroundControls();
-  initEvalControls();
-  initCorpusControls();
-  initModals();
-
-  const initialTab = urlParams.get("tab");
-  const initialQuery = urlParams.get("q");
-  const openSettings = urlParams.get("settings") === "open";
-  const openFailed = urlParams.get("failed") === "open";
-  const openMobileNav = urlParams.get("mobilenav") === "open";
-
-  if (initialQuery) {
-    const qInput = document.getElementById("question-input");
-    if (qInput) qInput.value = initialQuery;
-  }
-  if (openSettings) {
-    const sSec = document.getElementById("sec-settings");
-    if (sSec) sSec.open = true;
-  }
-  if (openFailed) {
-    const fSec = document.getElementById("failed-questions-expander");
-    if (fSec) fSec.open = true;
-  }
-  if (initialTab) {
-    switchToTab(initialTab);
-  }
-  if (openMobileNav) {
-    document.getElementById("top-nav-shell")?.classList.add("mobile-nav-open");
-  }
-
-  if (isScreenshot) {
-    try {
-      indexedDocuments = syncRequestJson("GET", "/api/v1/documents");
-      updateCorpusSummaryLine();
-      renderDocumentsList();
-      renderDocScopeMenu();
-    } catch (_) {}
-    syncSettingsToUI();
-    try {
-      currentEvalReport = syncRequestJson("GET", "/api/v1/eval/report");
-      renderEvalDashboard(currentEvalReport);
-    } catch (_) {}
-    try {
-      const question = document.getElementById("question-input").value.trim();
-      const askPayload = {
-        question,
-        mode: currentSettings.mode,
-        top_k: currentSettings.topK,
-        candidate_pool: currentSettings.candidatePool,
-        use_reranker: currentSettings.useReranker,
-        document_ids: currentSettings.documentIds.length > 0 ? currentSettings.documentIds : null,
-        rerank_min_score: currentSettings.rerankMinScore,
-        rerank_abstain_score: currentSettings.rerankMinScore,
-        rerank_relative_factor: currentSettings.rerankRelativeFactor,
-        rerank_max_chunks: currentSettings.rerankMaxChunks,
-        llm_model: currentSettings.llmModel,
-        temperature: currentSettings.temperature,
-      };
-      lastAskResponse = syncRequestJson("POST", "/api/v1/ask", askPayload);
-      renderAskResponse(lastAskResponse);
-    } catch (_) {}
-    return;
-  }
-
-  await Promise.all([fetchHealth(), loadDocuments()]);
-  syncSettingsToUI();
-  await Promise.all([runAskQuery(), loadEvalReport()]);
-});
 
 /* =====================================================================
    SAFE SANITIZED MARKDOWN RENDERER (A.1)
@@ -176,7 +95,7 @@ function renderInlineMarkdown(escapedLine, allowCitations = false) {
   // 3. Clickable [n] citations if enabled
   if (allowCitations) {
     out = out.replace(/\[(\d+)\]/g, (_, num) => {
-      return `<button type="button" class="cite-badge" onclick="highlightCitation(${num})" title="Jump to Citation [${num}]">[${num}]</button>`;
+      return `<button type="button" class="cite" data-cite="${num}" aria-label="Source ${num}: highlight the sentence this came from">${num}</button>`;
     });
   }
 
@@ -501,120 +420,77 @@ function renderSafeMarkdown(rawText, options = {}) {
 }
 
 /* =====================================================================
-   TABS, SLIDING NAV PILL, SCROLL STATE & REVEAL
+   TABS, SLIDING NAV PILL replaced by hash routing (the markdown tests slice app.js up to this line)
    ===================================================================== */
-function updateNavActivePill(animate = true) {
-  const pill = document.getElementById("nav-active-pill");
-  const activeBtn = document.querySelector(".top-nav-menu .tab-btn.active");
-  if (!pill) return;
+const $ = (id) => document.getElementById(id);
+const show = (el, visible = true) => { if (el) el.hidden = !visible; };
+const prefersReducedMotion = () => window.matchMedia?.("(prefers-reduced-motion: reduce)").matches;
+const isLocalHost = () => ["127.0.0.1", "localhost", "[::1]"].includes(window.location.hostname);
+const fmtInt = new Intl.NumberFormat("en");
+const pct = (v, digits = 1) => `${(Number(v) * 100).toFixed(digits)}%`;
+const fmtPct = (v) => (v == null ? "N/A" : `${(v * 100).toFixed(1)}%`);
+const fmtMs = (v, digits = 0) => `${fmtInt.format(Number(Number(v).toFixed(digits)))} ms`;
 
-  if (!activeBtn) {
-    pill.classList.remove("is-visible");
-    return;
-  }
+const ROUTES = { "": "tab-home", ask: "tab-playground", evaluate: "tab-eval", documents: "tab-corpus" };
+const PANEL_TO_HASH = { "tab-home": "", "tab-playground": "ask", "tab-eval": "evaluate", "tab-corpus": "documents" };
+const loadedOnce = { eval: false };
+let currentPanelId = "tab-home";
 
-  const left = activeBtn.offsetLeft;
-  const width = activeBtn.offsetWidth;
-  if (!animate) {
-    const prevTransition = pill.style.transition;
-    pill.style.transition = "none";
-    pill.style.width = `${width}px`;
-    pill.style.transform = `translateX(${left}px)`;
-    pill.classList.add("is-visible");
-    void pill.offsetWidth;
-    pill.style.transition = prevTransition;
-  } else {
-    pill.style.width = `${width}px`;
-    pill.style.transform = `translateX(${left}px)`;
-    pill.classList.add("is-visible");
-  }
+function panelFromHash() {
+  const key = decodeURIComponent(window.location.hash.replace(/^#/, "")).toLowerCase();
+  return ROUTES[key] || (document.getElementById(key)?.classList.contains("tab-panel") ? key : "tab-home");
 }
 
-function initScrollHeaderAndReveal() {
-  const navShell = document.getElementById("top-nav-shell");
-  if (navShell) {
-    const onScroll = () => {
-      navShell.classList.toggle("is-scrolled", window.scrollY > 8);
-    };
-    window.addEventListener("scroll", onScroll, { passive: true });
-    onScroll();
-  }
-
-  const revealEls = document.querySelectorAll(".reveal-on-scroll");
-  if (!revealEls.length) return;
-
-  const reduceMotion = window.matchMedia?.("(prefers-reduced-motion: reduce)").matches;
-  if (reduceMotion || typeof IntersectionObserver === "undefined") {
-    revealEls.forEach((el) => el.classList.add("is-visible"));
-    return;
-  }
-
-  const observer = new IntersectionObserver(
-    (entries) => {
-      entries.forEach((entry) => {
-        if (entry.isIntersecting) {
-          entry.target.classList.add("is-visible");
-          observer.unobserve(entry.target);
-        }
-      });
-    },
-    { threshold: 0.08 }
-  );
-  revealEls.forEach((el) => observer.observe(el));
-}
-
-function switchToTab(tabId) {
-  const buttons = document.querySelectorAll(".tab-btn");
+function showPanel(panelId, { focus = false } = {}) {
   const panels = document.querySelectorAll(".tab-panel");
-
-  buttons.forEach((b) => {
-    const isMatch = b.dataset.tab === tabId;
-    b.classList.toggle("active", isMatch);
-    if (isMatch) {
-      b.setAttribute("aria-current", "page");
-    } else {
-      b.removeAttribute("aria-current");
-    }
-  });
-
+  const target = document.getElementById(panelId) || document.getElementById("tab-home");
+  const changed = currentPanelId !== target.id;
   panels.forEach((p) => {
-    p.classList.toggle("active", p.id === tabId);
+    const active = p === target;
+    p.hidden = !active;
+    p.classList.toggle("active", active);
   });
+  document.querySelectorAll(".site-nav__link").forEach((a) => {
+    if (a.dataset.tab === target.id) a.setAttribute("aria-current", "page");
+    else a.removeAttribute("aria-current");
+  });
+  currentPanelId = target.id;
+  const titles = { "tab-home": "RAG Workbench", "tab-playground": "Ask · RAG Workbench", "tab-eval": "Evaluation · RAG Workbench", "tab-corpus": "Documents · RAG Workbench" };
+  document.title = titles[target.id] || "RAG Workbench";
 
-  requestAnimationFrame(() => updateNavActivePill(true));
-  window.scrollTo({ top: 0, behavior: "smooth" });
+  if (changed && !prefersReducedMotion()) {
+    target.classList.remove("is-entering");
+    void target.offsetWidth;
+    target.classList.add("is-entering");
+  }
+  if (changed) window.scrollTo({ top: 0 });
+  if (focus) {
+    const heading = target.querySelector("h1");
+    if (heading) {
+      heading.setAttribute("tabindex", "-1");
+      heading.focus({ preventScroll: true });
+    }
+  }
+  if (target.id === "tab-eval" && !loadedOnce.eval) {
+    loadedOnce.eval = true;
+    loadEvalReport();
+    loadQuestionBank();
+  }
+}
+
+/* Kept for other code paths (Test live, suggestions, ?tab=). */
+function switchToTab(tabId) {
+  const hash = PANEL_TO_HASH[tabId] ?? "";
+  if ((window.location.hash.replace(/^#/, "")) === hash) {
+    showPanel(tabId, { focus: true });
+  } else {
+    window.location.hash = hash;
+  }
 }
 
 function initTabs() {
-  const buttons = document.querySelectorAll(".tab-btn");
-  buttons.forEach((btn) => {
-    btn.addEventListener("click", () => {
-      switchToTab(btn.dataset.tab);
-    });
-  });
-
-  document.querySelectorAll("[data-goto-tab]").forEach((el) => {
-    el.addEventListener("click", (e) => {
-      e.stopPropagation();
-      const targetTab = el.dataset.gotoTab;
-      if (targetTab) switchToTab(targetTab);
-    });
-    el.addEventListener("keydown", (e) => {
-      if (e.key === "Enter" || e.key === " ") {
-        e.preventDefault();
-        const targetTab = el.dataset.gotoTab;
-        if (targetTab) switchToTab(targetTab);
-      }
-    });
-  });
-
-  const brandHome = document.getElementById("brand-home-link");
-  if (brandHome) {
-    brandHome.addEventListener("click", () => switchToTab("tab-home"));
-  }
-
-  window.addEventListener("resize", () => updateNavActivePill(false));
-  initScrollHeaderAndReveal();
+  window.addEventListener("hashchange", () => showPanel(panelFromHash(), { focus: true }));
+  showPanel(panelFromHash());
 }
 
 function shortModelName(fullId) {
@@ -631,34 +507,65 @@ async function fetchHealth() {
     window.__demoMode = Boolean(data.demo_mode);
     window.__isAdmin = Boolean(data.is_admin);
     updateAdminUI();
-
-    const docsEl = document.getElementById("status-docs-count");
-    const chunksEl = document.getElementById("status-chunks-count");
-    const llmEl = document.getElementById("status-llm-model");
-    const rerankShortEl = document.getElementById("status-reranker-short");
-
-    if (docsEl) docsEl.textContent = `${data.documents_count} docs`;
-    if (chunksEl) chunksEl.textContent = `${data.chunks_count} chunks`;
-    if (llmEl && data.generation_model) llmEl.textContent = data.generation_model;
-
     const fullReranker = data.reranker_model || "cross-encoder/ms-marco-MiniLM-L-6-v2";
-    const shortReranker = shortModelName(fullReranker);
-    if (rerankShortEl) rerankShortEl.textContent = shortReranker;
-
-    const helper = document.getElementById("reranker-model-helper");
+    const helper = $("reranker-model-helper");
     if (helper) {
-      helper.setAttribute("aria-label", `Full model ID: ${fullReranker}`);
-      helper.innerHTML = `
-        <code>${escapeHtml(shortReranker)}</code>
-        <span class="tooltip-popup" role="tooltip">
-          Full ID: <code>${escapeHtml(fullReranker)}</code>
-        </span>
-      `;
+      helper.textContent = shortModelName(fullReranker);
+      helper.title = fullReranker;
     }
   } catch (err) {
-    console.error("Failed to fetch health:", err);
+    console.warn("Could not read /health:", err);
   }
 }
+
+/* =====================================================================
+   BOOT
+   ===================================================================== */
+document.addEventListener("DOMContentLoaded", async () => {
+  const urlParams = new URLSearchParams(window.location.search);
+  const isScreenshot = urlParams.get("screenshot") === "1";
+  const vwParam = urlParams.get("vw");
+  if (isScreenshot) document.documentElement.dataset.screenshot = "1";
+  if (vwParam) document.documentElement.dataset.vw = vwParam;
+
+  // ?tab= accepts the old panel ids (tab-playground, tab-eval, tab-corpus) and the new names.
+  const initialTab = urlParams.get("tab");
+  if (initialTab && !window.location.hash) {
+    const panel = ROUTES[initialTab] || initialTab;
+    const hash = PANEL_TO_HASH[panel];
+    if (hash !== undefined) history.replaceState(null, "", `${window.location.pathname}${window.location.search}#${hash}`);
+  }
+
+  initTabs();
+  loadSettingsFromStorage();
+  initPlaygroundControls();
+  initEvalControls();
+  initQuestionBank();
+  initCorpusControls();
+  initModals();
+  initSpecimen();
+
+  const initialQuery = urlParams.get("q");
+  if (initialQuery) $("question-input").value = initialQuery;
+  if (urlParams.get("settings") === "open") setSettingsOpen(true);
+  if (urlParams.get("failed") === "open") { const f = $("failed-questions-section"); if (f) f.open = true; }
+
+  if (isScreenshot) {
+    try { indexedDocuments = syncRequestJson("GET", "/api/v1/documents"); updateCorpusSummaryLine(); renderDocumentsList(); renderDocScopeMenu(); } catch (_) {}
+    syncSettingsToUI();
+    try { loadedOnce.eval = true; currentEvalReport = syncRequestJson("GET", "/api/v1/eval/report"); renderEvalDashboard(currentEvalReport); } catch (_) {}
+    try { lastAskResponse = syncRequestJson("POST", "/api/v1/ask", buildAskPayload()); renderAskResponse(lastAskResponse); } catch (_) {}
+    return;
+  }
+
+  syncSettingsToUI();
+  await Promise.all([fetchHealth(), loadDocuments()]);
+  if (urlParams.get("preview") === "agent" && isLocalHost()) {
+    renderAgentPreview();
+  } else if (initialQuery) {
+    runAskQuery();
+  }
+});
 
 /* =====================================================================
    SETTINGS PERSISTENCE (localStorage) & DIFF DETECTION
@@ -670,20 +577,14 @@ function loadSettingsFromStorage() {
     const parsed = JSON.parse(raw);
     currentSettings = {
       mode: parsed.mode || DEFAULT_SETTINGS.mode,
-      useReranker:
-        typeof parsed.useReranker === "boolean"
-          ? parsed.useReranker
-          : DEFAULT_SETTINGS.useReranker,
+      useReranker: typeof parsed.useReranker === "boolean" ? parsed.useReranker : DEFAULT_SETTINGS.useReranker,
+      queryExpansion: typeof parsed.queryExpansion === "boolean" ? parsed.queryExpansion : DEFAULT_SETTINGS.queryExpansion,
       topK: clampInt(parsed.topK, 1, 10, DEFAULT_SETTINGS.topK),
       candidatePool: clampInt(parsed.candidatePool, 5, 50, DEFAULT_SETTINGS.candidatePool),
       documentIds: Array.isArray(parsed.documentIds) ? parsed.documentIds : [],
+      scopeMode: DEFAULT_SETTINGS.scopeMode,
       rerankMinScore: clampFloat(parsed.rerankMinScore, 0.05, 0.7, DEFAULT_SETTINGS.rerankMinScore),
-      rerankRelativeFactor: clampFloat(
-        parsed.rerankRelativeFactor,
-        0.2,
-        0.95,
-        DEFAULT_SETTINGS.rerankRelativeFactor
-      ),
+      rerankRelativeFactor: clampFloat(parsed.rerankRelativeFactor, 0.2, 0.95, DEFAULT_SETTINGS.rerankRelativeFactor),
       rerankMaxChunks: clampInt(parsed.rerankMaxChunks, 1, 6, DEFAULT_SETTINGS.rerankMaxChunks),
       llmModel: parsed.llmModel || DEFAULT_SETTINGS.llmModel,
       temperature: clampFloat(parsed.temperature, 0.0, 1.0, DEFAULT_SETTINGS.temperature),
@@ -717,52 +618,29 @@ function clampFloat(val, min, max, fallback) {
 }
 
 function syncSettingsToUI() {
-  document.getElementById("mode-select").value = currentSettings.mode;
+  $("mode-select").value = currentSettings.mode;
+  $("reranker-toggle").checked = currentSettings.useReranker;
+  $("reranker-state-label").textContent = currentSettings.useReranker ? "On" : "Off";
+  const qeOn = currentSettings.queryExpansion !== false;
+  $("query-expansion-toggle").checked = qeOn;
+  $("query-expansion-state-label").textContent = qeOn ? "On" : "Off";
 
-  const rerankToggle = document.getElementById("reranker-toggle");
-  rerankToggle.checked = currentSettings.useReranker;
-  document.getElementById("reranker-state-label").textContent = currentSettings.useReranker
-    ? "Enabled"
-    : "Disabled";
-
-  const qeToggle = document.getElementById("query-expansion-toggle");
-  if (qeToggle) {
-    const qeOn = currentSettings.queryExpansion !== false;
-    qeToggle.checked = qeOn;
-    const qeLabel = document.getElementById("query-expansion-state-label");
-    if (qeLabel) qeLabel.textContent = qeOn ? "On" : "Off";
-  }
-
-  const topkSlider = document.getElementById("topk-slider");
-  topkSlider.value = String(currentSettings.topK);
-  document.getElementById("topk-val").textContent = String(currentSettings.topK);
-
-  const poolSlider = document.getElementById("pool-slider");
+  $("topk-slider").value = String(currentSettings.topK);
+  $("topk-val").textContent = String(currentSettings.topK);
   const poolMin = Math.max(5, currentSettings.topK);
-  poolSlider.min = String(poolMin);
-  poolSlider.value = String(currentSettings.candidatePool);
-  document.getElementById("pool-val").textContent = String(currentSettings.candidatePool);
-  const poolMinTick = document.getElementById("pool-min-tick");
-  if (poolMinTick) poolMinTick.textContent = String(poolMin);
-
-  document.getElementById("rerank-min-slider").value = String(currentSettings.rerankMinScore);
-  document.getElementById("rerank-min-val").textContent = currentSettings.rerankMinScore.toFixed(2);
-
-  document.getElementById("rerank-ratio-slider").value = String(
-    currentSettings.rerankRelativeFactor
-  );
-  document.getElementById("rerank-ratio-val").textContent =
-    currentSettings.rerankRelativeFactor.toFixed(2);
-
-  document.getElementById("rerank-max-slider").value = String(currentSettings.rerankMaxChunks);
-  document.getElementById("rerank-max-val").textContent = String(currentSettings.rerankMaxChunks);
-
-  document.getElementById("llm-model-select").value = currentSettings.llmModel;
-  document.getElementById("temperature-slider").value = String(currentSettings.temperature);
-  document.getElementById("temp-val").textContent = currentSettings.temperature.toFixed(2);
-
-  const statusLlm = document.getElementById("status-llm-model");
-  if (statusLlm) statusLlm.textContent = currentSettings.llmModel;
+  $("pool-slider").min = String(poolMin);
+  $("pool-slider").value = String(currentSettings.candidatePool);
+  $("pool-val").textContent = String(currentSettings.candidatePool);
+  $("pool-min-tick").textContent = String(poolMin);
+  $("rerank-min-slider").value = String(currentSettings.rerankMinScore);
+  $("rerank-min-val").textContent = currentSettings.rerankMinScore.toFixed(2);
+  $("rerank-ratio-slider").value = String(currentSettings.rerankRelativeFactor);
+  $("rerank-ratio-val").textContent = currentSettings.rerankRelativeFactor.toFixed(2);
+  $("rerank-max-slider").value = String(currentSettings.rerankMaxChunks);
+  $("rerank-max-val").textContent = String(currentSettings.rerankMaxChunks);
+  $("llm-model-select").value = currentSettings.llmModel;
+  $("temperature-slider").value = String(currentSettings.temperature);
+  $("temp-val").textContent = currentSettings.temperature.toFixed(2);
 
   renderDocScopeMenu();
   updateSettingsDiffIndicators();
@@ -770,103 +648,62 @@ function syncSettingsToUI() {
 
 function updateSettingsDiffIndicators() {
   const diffs = [];
-
   const checkDiff = (key, isDiff, label) => {
-    const badge = document.getElementById(`diff-${key}`);
-    const card = document.querySelector(`[data-setting-card="${key}"]`);
-    if (badge) badge.classList.toggle("hidden", !isDiff);
-    if (card) card.classList.toggle("modified", isDiff);
+    show($(`diff-${key}`), isDiff);
+    document.querySelector(`[data-setting-card="${key}"]`)?.classList.toggle("modified", isDiff);
     if (isDiff) diffs.push(label);
   };
-
-  checkDiff(
-    "mode",
-    currentSettings.mode !== DEFAULT_SETTINGS.mode,
-    `Mode (${currentSettings.mode})`
-  );
-  checkDiff(
-    "useReranker",
-    currentSettings.useReranker !== DEFAULT_SETTINGS.useReranker,
-    `Reranker (Off)`
-  );
-  checkDiff(
-    "queryExpansion",
-    (currentSettings.queryExpansion !== false) !== DEFAULT_SETTINGS.queryExpansion,
-    `Query expansion (Off)`
-  );
-  checkDiff(
-    "documentIds",
-    currentSettings.documentIds.length > 0,
-    `Scope (${currentSettings.documentIds.length} docs)`
-  );
-  checkDiff(
-    "topK",
-    currentSettings.topK !== DEFAULT_SETTINGS.topK,
-    `Top-K (${currentSettings.topK})`
-  );
-  checkDiff(
-    "candidatePool",
-    currentSettings.candidatePool !== DEFAULT_SETTINGS.candidatePool,
-    `Pool (${currentSettings.candidatePool})`
-  );
-  checkDiff(
-    "rerankMinScore",
-    Math.abs(currentSettings.rerankMinScore - DEFAULT_SETTINGS.rerankMinScore) > 1e-4,
-    `Min Score (${currentSettings.rerankMinScore.toFixed(2)})`
-  );
-  checkDiff(
-    "rerankRelativeFactor",
-    Math.abs(currentSettings.rerankRelativeFactor - DEFAULT_SETTINGS.rerankRelativeFactor) > 1e-4,
-    `Ratio vs Top (${currentSettings.rerankRelativeFactor.toFixed(2)})`
-  );
-  checkDiff(
-    "rerankMaxChunks",
-    currentSettings.rerankMaxChunks !== DEFAULT_SETTINGS.rerankMaxChunks,
-    `Max Chunks (${currentSettings.rerankMaxChunks})`
-  );
-
+  checkDiff("mode", currentSettings.mode !== DEFAULT_SETTINGS.mode, `Mode: ${currentSettings.mode}`);
+  checkDiff("useReranker", currentSettings.useReranker !== DEFAULT_SETTINGS.useReranker, "Reranker off");
+  checkDiff("queryExpansion", (currentSettings.queryExpansion !== false) !== DEFAULT_SETTINGS.queryExpansion, "Query expansion off");
+  checkDiff("documentIds", currentSettings.documentIds.length > 0, `Scope: ${currentSettings.documentIds.length} docs`);
+  checkDiff("topK", currentSettings.topK !== DEFAULT_SETTINGS.topK, `Top-K ${currentSettings.topK}`);
+  checkDiff("candidatePool", currentSettings.candidatePool !== DEFAULT_SETTINGS.candidatePool, `Pool ${currentSettings.candidatePool}`);
+  checkDiff("rerankMinScore", Math.abs(currentSettings.rerankMinScore - DEFAULT_SETTINGS.rerankMinScore) > 1e-4, `Min score ${currentSettings.rerankMinScore.toFixed(2)}`);
+  checkDiff("rerankRelativeFactor", Math.abs(currentSettings.rerankRelativeFactor - DEFAULT_SETTINGS.rerankRelativeFactor) > 1e-4, `Ratio ${currentSettings.rerankRelativeFactor.toFixed(2)}`);
+  checkDiff("rerankMaxChunks", currentSettings.rerankMaxChunks !== DEFAULT_SETTINGS.rerankMaxChunks, `Max passages ${currentSettings.rerankMaxChunks}`);
   const llmOrTempDiff =
     currentSettings.llmModel !== DEFAULT_SETTINGS.llmModel ||
     Math.abs(currentSettings.temperature - DEFAULT_SETTINGS.temperature) > 1e-4;
-  checkDiff(
-    "llmModelTemp",
-    llmOrTempDiff,
-    `LLM (${currentSettings.llmModel}, temp=${currentSettings.temperature.toFixed(2)})`
-  );
+  checkDiff("llmModelTemp", llmOrTempDiff, `${currentSettings.llmModel}, temp ${currentSettings.temperature.toFixed(2)}`);
 
-  const summaryPill = document.getElementById("settings-diff-summary");
-  const listText = document.getElementById("modified-settings-list");
+  const summaryPill = $("settings-diff-summary");
+  const listText = $("modified-settings-list");
   if (diffs.length === 0) {
-    summaryPill.textContent = "Defaults active";
+    summaryPill.textContent = "Defaults";
     summaryPill.classList.remove("has-diffs");
-    listText.textContent = "All pipeline parameters match calibrated defaults.";
+    listText.textContent = "All settings match the calibrated defaults.";
   } else {
-    summaryPill.textContent = `${diffs.length} modified`;
+    summaryPill.textContent = `${diffs.length} changed`;
     summaryPill.classList.add("has-diffs");
-    listText.innerHTML = `<strong>Modified from defaults:</strong> ${diffs
-      .map((d) => `<code>${escapeHtml(d)}</code>`)
-      .join(" ")}`;
+    listText.innerHTML = `Changed: ${diffs.map((d) => `<code>${escapeHtml(d)}</code>`).join(" ")}`;
   }
 }
 
+function setSettingsOpen(open) {
+  const panel = $("section-settings");
+  const btn = $("settings-toggle-btn");
+  show(panel, open);
+  btn?.setAttribute("aria-expanded", String(open));
+}
+
 /* =====================================================================
-   PLAYGROUND CONTROLS & MULTI-SELECT DOCUMENT SCOPE
+   ASK CONTROLS & DOCUMENT SCOPE
    ===================================================================== */
 function initPlaygroundControls() {
-  const questionInput = document.getElementById("question-input");
+  const questionInput = $("question-input");
   questionInput.addEventListener("keydown", (e) => {
     if ((e.metaKey || e.ctrlKey) && e.key === "Enter") {
       e.preventDefault();
       runAskQuery();
     }
   });
-
-  document.getElementById("ask-form").addEventListener("submit", (e) => {
+  $("ask-form").addEventListener("submit", (e) => {
     e.preventDefault();
     runAskQuery();
   });
 
-  // B: Clicking a sample chip fills the query box and focuses it (does NOT auto-run)
+  // A sample fills the box and focuses it; it does not run.
   document.querySelectorAll(".sample-chip").forEach((chip) => {
     chip.addEventListener("click", () => {
       questionInput.value = chip.dataset.preset;
@@ -875,68 +712,54 @@ function initPlaygroundControls() {
     });
   });
 
-  // Mode
-  document.getElementById("mode-select").addEventListener("change", (e) => {
+  $("settings-toggle-btn").addEventListener("click", () => setSettingsOpen($("section-settings").hidden));
+
+  $("mode-agent").addEventListener("click", () => showToast("Agent mode is coming soon. Answers use a single retrieval pass for now."));
+
+  $("mode-select").addEventListener("change", (e) => {
     currentSettings.mode = e.target.value;
     saveSettingsToStorage();
     updateSettingsDiffIndicators();
   });
-
-  // Reranker switch
-  document.getElementById("reranker-toggle").addEventListener("change", (e) => {
+  $("reranker-toggle").addEventListener("change", (e) => {
     currentSettings.useReranker = e.target.checked;
-    document.getElementById("reranker-state-label").textContent = currentSettings.useReranker
-      ? "Enabled"
-      : "Disabled";
+    $("reranker-state-label").textContent = currentSettings.useReranker ? "On" : "Off";
+    saveSettingsToStorage();
+    updateSettingsDiffIndicators();
+  });
+  $("query-expansion-toggle").addEventListener("change", (e) => {
+    currentSettings.queryExpansion = e.target.checked;
+    $("query-expansion-state-label").textContent = currentSettings.queryExpansion ? "On" : "Off";
     saveSettingsToStorage();
     updateSettingsDiffIndicators();
   });
 
-  // Query expansion switch
-  const qeToggleEl = document.getElementById("query-expansion-toggle");
-  if (qeToggleEl) {
-    qeToggleEl.addEventListener("change", (e) => {
-      currentSettings.queryExpansion = e.target.checked;
-      const qeLabel = document.getElementById("query-expansion-state-label");
-      if (qeLabel) qeLabel.textContent = currentSettings.queryExpansion ? "On" : "Off";
-      saveSettingsToStorage();
-      updateSettingsDiffIndicators();
-    });
-  }
+  $("show-abstain-chunks-btn").addEventListener("click", () => {
+    const ctx = $("section-context");
+    showDroppedChunks = true;
+    if (lastAskResponse) renderChunksSection(lastAskResponse);
+    ctx.scrollIntoView({ behavior: prefersReducedMotion() ? "auto" : "smooth", block: "start" });
+    ctx.querySelector("h2")?.setAttribute("tabindex", "-1");
+    ctx.querySelector("h2")?.focus({ preventScroll: true });
+  });
 
-  // Show retrieved chunks anyway link on abstention card
-  const showAbstainChunksBtn = document.getElementById("show-abstain-chunks-btn");
-  if (showAbstainChunksBtn) {
-    showAbstainChunksBtn.addEventListener("click", () => {
-      const chunksSec = document.getElementById("section-chunks");
-      if (chunksSec) {
-        chunksSec.open = true;
-        chunksSec.scrollIntoView({ behavior: "smooth", block: "start" });
-      }
-    });
-  }
-
-  // Top-K & Candidate Pool
-  const topkSlider = document.getElementById("topk-slider");
-  const poolSlider = document.getElementById("pool-slider");
-
+  const topkSlider = $("topk-slider");
+  const poolSlider = $("pool-slider");
   topkSlider.addEventListener("input", () => {
     const newTopK = parseInt(topkSlider.value, 10);
     currentSettings.topK = newTopK;
-    document.getElementById("topk-val").textContent = String(newTopK);
+    $("topk-val").textContent = String(newTopK);
     const newMin = Math.max(5, newTopK);
     poolSlider.min = String(newMin);
-    const poolMinTick = document.getElementById("pool-min-tick");
-    if (poolMinTick) poolMinTick.textContent = String(newMin);
+    $("pool-min-tick").textContent = String(newMin);
     if (currentSettings.candidatePool < newTopK) {
       currentSettings.candidatePool = newTopK;
       poolSlider.value = String(newTopK);
-      document.getElementById("pool-val").textContent = String(newTopK);
+      $("pool-val").textContent = String(newTopK);
     }
     saveSettingsToStorage();
     updateSettingsDiffIndicators();
   });
-
   poolSlider.addEventListener("input", () => {
     let newPool = parseInt(poolSlider.value, 10);
     if (newPool < currentSettings.topK) {
@@ -944,136 +767,140 @@ function initPlaygroundControls() {
       poolSlider.value = String(newPool);
     }
     currentSettings.candidatePool = newPool;
-    document.getElementById("pool-val").textContent = String(newPool);
+    $("pool-val").textContent = String(newPool);
     saveSettingsToStorage();
     updateSettingsDiffIndicators();
   });
 
-  // Rerank threshold sliders
-  const minSlider = document.getElementById("rerank-min-slider");
-  minSlider.addEventListener("input", () => {
-    currentSettings.rerankMinScore = parseFloat(minSlider.value);
-    document.getElementById("rerank-min-val").textContent =
-      currentSettings.rerankMinScore.toFixed(2);
-    saveSettingsToStorage();
-    updateSettingsDiffIndicators();
-  });
+  const bindFloatSlider = (sliderId, valId, key, digits) => {
+    const slider = $(sliderId);
+    slider.addEventListener("input", () => {
+      currentSettings[key] = digits == null ? parseInt(slider.value, 10) : parseFloat(slider.value);
+      $(valId).textContent = digits == null ? String(currentSettings[key]) : currentSettings[key].toFixed(digits);
+      saveSettingsToStorage();
+      updateSettingsDiffIndicators();
+    });
+  };
+  bindFloatSlider("rerank-min-slider", "rerank-min-val", "rerankMinScore", 2);
+  bindFloatSlider("rerank-ratio-slider", "rerank-ratio-val", "rerankRelativeFactor", 2);
+  bindFloatSlider("rerank-max-slider", "rerank-max-val", "rerankMaxChunks", null);
+  bindFloatSlider("temperature-slider", "temp-val", "temperature", 2);
 
-  const ratioSlider = document.getElementById("rerank-ratio-slider");
-  ratioSlider.addEventListener("input", () => {
-    currentSettings.rerankRelativeFactor = parseFloat(ratioSlider.value);
-    document.getElementById("rerank-ratio-val").textContent =
-      currentSettings.rerankRelativeFactor.toFixed(2);
-    saveSettingsToStorage();
-    updateSettingsDiffIndicators();
-  });
-
-  const maxSlider = document.getElementById("rerank-max-slider");
-  maxSlider.addEventListener("input", () => {
-    currentSettings.rerankMaxChunks = parseInt(maxSlider.value, 10);
-    document.getElementById("rerank-max-val").textContent = String(
-      currentSettings.rerankMaxChunks
-    );
-    saveSettingsToStorage();
-    updateSettingsDiffIndicators();
-  });
-
-  // LLM Model & Temperature
-  document.getElementById("llm-model-select").addEventListener("change", (e) => {
+  $("llm-model-select").addEventListener("change", (e) => {
     currentSettings.llmModel = e.target.value;
-    const statusLlm = document.getElementById("status-llm-model");
-    if (statusLlm) statusLlm.textContent = currentSettings.llmModel;
     saveSettingsToStorage();
     updateSettingsDiffIndicators();
   });
 
-  const tempSlider = document.getElementById("temperature-slider");
-  tempSlider.addEventListener("input", () => {
-    currentSettings.temperature = parseFloat(tempSlider.value);
-    document.getElementById("temp-val").textContent = currentSettings.temperature.toFixed(2);
-    saveSettingsToStorage();
-    updateSettingsDiffIndicators();
-  });
-
-  // Reset to defaults button
-  document.getElementById("reset-settings-btn").addEventListener("click", () => {
+  $("reset-settings-btn").addEventListener("click", () => {
     currentSettings = { ...DEFAULT_SETTINGS, documentIds: [] };
     saveSettingsToStorage();
     syncSettingsToUI();
+    showToast("Settings reset to the defaults.");
   });
 
-  // Multi-select Document Scope dropdown toggle
-  const scopeBtn = document.getElementById("doc-scope-btn");
-  const scopeMenu = document.getElementById("doc-scope-menu");
+  // Document scope menu
+  const scopeBtn = $("doc-scope-btn");
+  const scopeMenu = $("doc-scope-menu");
+  const closeScope = () => { scopeMenu.hidden = true; scopeBtn.setAttribute("aria-expanded", "false"); };
   scopeBtn.addEventListener("click", (e) => {
     e.stopPropagation();
-    const isHidden = scopeMenu.classList.toggle("hidden");
-    scopeBtn.setAttribute("aria-expanded", String(!isHidden));
+    const open = scopeMenu.hidden;
+    scopeMenu.hidden = !open;
+    scopeBtn.setAttribute("aria-expanded", String(open));
+    if (open) scopeMenu.querySelector("input")?.focus();
   });
   document.addEventListener("click", (e) => {
-    const ms = document.getElementById("doc-scope-multiselect");
-    if (ms && !ms.contains(e.target)) {
-      scopeMenu.classList.add("hidden");
-      scopeBtn.setAttribute("aria-expanded", "false");
+    if (!$("doc-scope-multiselect").contains(e.target)) closeScope();
+  });
+  scopeMenu.addEventListener("keydown", (e) => {
+    if (e.key === "Escape") { e.stopPropagation(); closeScope(); scopeBtn.focus(); }
+  });
+  scopeMenu.addEventListener("change", (e) => {
+    const cb = e.target.closest("input[type='checkbox']");
+    if (!cb) return;
+    const val = cb.dataset.docScope;
+    if (val === "all") {
+      currentSettings.documentIds = [];
+    } else if (cb.checked) {
+      if (!currentSettings.documentIds.includes(val)) currentSettings.documentIds.push(val);
+    } else {
+      currentSettings.documentIds = currentSettings.documentIds.filter((id) => id !== val);
     }
+    saveSettingsToStorage();
+    renderDocScopeMenu(val);
+    updateSettingsDiffIndicators();
   });
 
-  // Copy buttons & Metrics Details expander
-  document.getElementById("copy-answer-btn").addEventListener("click", async () => {
+  // Copy, details, sort
+  $("copy-answer-btn").addEventListener("click", async () => {
     if (!lastAskResponse) return;
     await copyTextWithFeedback("copy-answer-btn", lastAskResponse.answer || "", "Copy answer");
   });
-
-  document.getElementById("copy-json-btn").addEventListener("click", async () => {
+  $("copy-json-btn").addEventListener("click", async () => {
     if (!lastAskResponse) return;
-    await copyTextWithFeedback(
-      "copy-json-btn",
-      JSON.stringify(lastAskResponse, null, 2),
-      "Copy JSON"
-    );
+    await copyTextWithFeedback("copy-json-btn", JSON.stringify(lastAskResponse, null, 2), "Copy JSON");
   });
-
-  const detailsBtn = document.getElementById("toggle-metrics-details-btn");
-  const detailsPanel = document.getElementById("metrics-details-panel");
-  if (detailsBtn && detailsPanel) {
-    detailsBtn.addEventListener("click", () => {
-      const isHidden = detailsPanel.classList.toggle("hidden");
-      detailsBtn.setAttribute("aria-expanded", String(!isHidden));
-      detailsBtn.textContent = isHidden ? "Details" : "Hide details";
-    });
-  }
-
-  // Sort toggle for Retrieved Context
+  const detailsBtn = $("toggle-metrics-details-btn");
+  detailsBtn.addEventListener("click", () => {
+    const panel = $("metrics-details-panel");
+    const open = panel.hidden;
+    panel.hidden = !open;
+    detailsBtn.setAttribute("aria-expanded", String(open));
+    detailsBtn.textContent = open ? "Hide details" : "Details";
+  });
   document.querySelectorAll(".sort-btn").forEach((btn) => {
     btn.addEventListener("click", () => {
-      document.querySelectorAll(".sort-btn").forEach((b) => b.classList.remove("active"));
-      btn.classList.add("active");
+      document.querySelectorAll(".sort-btn").forEach((b) => b.setAttribute("aria-pressed", String(b === btn)));
       currentChunkSort = btn.dataset.sort;
-      if (lastAskResponse) {
-        renderChunksSection(lastAskResponse);
-      }
+      if (lastAskResponse) renderChunksSection(lastAskResponse);
     });
+  });
+
+  // Citation markers anywhere in the Ask view, plus passage-level controls
+  $("tab-playground").addEventListener("click", (e) => {
+    const marker = e.target.closest(".cite[data-cite]");
+    if (marker && marker.closest("#answer-output")) {
+      activateCitation(marker);
+      return;
+    }
+    const back = e.target.closest("[data-back-to-cite]");
+    if (back) {
+      const m = document.querySelector(`#answer-output .cite[data-cite="${back.dataset.backToCite}"]`);
+      if (m) { m.scrollIntoView({ block: "center", behavior: prefersReducedMotion() ? "auto" : "smooth" }); m.focus({ preventScroll: true }); }
+      return;
+    }
+    const toggle = e.target.closest("[data-toggle-text]");
+    if (toggle) {
+      toggleChunkText(toggle.dataset.toggleText, toggle);
+      return;
+    }
+    const dropped = e.target.closest("#toggle-dropped-chunks-btn");
+    if (dropped) {
+      showDroppedChunks = !showDroppedChunks;
+      if (lastAskResponse) renderChunksSection(lastAskResponse);
+      $("toggle-dropped-chunks-btn")?.focus();
+    }
   });
 }
 
 async function copyTextWithFeedback(btnId, text, originalLabel) {
-  const btn = document.getElementById(btnId);
+  const btn = $(btnId);
   try {
     await navigator.clipboard.writeText(text);
-    btn.textContent = "Copied!";
-    setTimeout(() => {
-      btn.textContent = originalLabel;
-    }, 1400);
+    btn.textContent = "Copied";
+    showToast(originalLabel === "Copy JSON" ? "Copied the full response as JSON." : "Copied the answer.");
   } catch (err) {
-    console.error("Clipboard copy failed:", err);
+    btn.textContent = "Copy failed";
+    showToast("Your browser blocked clipboard access. Select the text and copy it instead.", "error");
   }
+  setTimeout(() => { btn.textContent = originalLabel; }, 1400);
 }
 
-function renderDocScopeMenu() {
-  const menu = document.getElementById("doc-scope-menu");
-  const summary = document.getElementById("doc-scope-summary");
+function renderDocScopeMenu(focusValue) {
+  const menu = $("doc-scope-menu");
+  const summary = $("doc-scope-summary");
   if (!menu || !summary) return;
-
   const validDocIds = new Set(indexedDocuments.map((d) => d.id));
   currentSettings.documentIds = currentSettings.documentIds.filter((id) => validDocIds.has(id));
   const allSelected = currentSettings.documentIds.length === 0;
@@ -1087,226 +914,106 @@ function renderDocScopeMenu() {
     summary.textContent = `${currentSettings.documentIds.length} documents selected`;
   }
 
-  const allOptionHtml = `
-    <label class="multiselect-option">
-      <input type="checkbox" data-doc-scope="all" ${allSelected ? "checked" : ""} />
-      <span><strong>All documents (${indexedDocuments.length})</strong></span>
-    </label>
-  `;
-
-  const docOptionsHtml = indexedDocuments
-    .map((doc) => {
-      const checked = !allSelected && currentSettings.documentIds.includes(doc.id);
-      return `
-        <label class="multiselect-option">
-          <input type="checkbox" data-doc-scope="${escapeHtml(doc.id)}" ${checked ? "checked" : ""} />
-          <span>${escapeHtml(doc.title)} <small class="muted-text">(${doc.chunk_count} chunks)</small></span>
-        </label>
-      `;
-    })
-    .join("");
-
-  menu.innerHTML = allOptionHtml + docOptionsHtml;
-
-  menu.querySelectorAll("input[type='checkbox']").forEach((cb) => {
-    cb.addEventListener("change", (e) => {
-      const val = e.target.dataset.docScope;
-      if (val === "all") {
-        currentSettings.documentIds = [];
-      } else {
-        if (e.target.checked) {
-          if (!currentSettings.documentIds.includes(val)) {
-            currentSettings.documentIds.push(val);
-          }
-        } else {
-          currentSettings.documentIds = currentSettings.documentIds.filter((id) => id !== val);
-        }
-      }
-      saveSettingsToStorage();
-      renderDocScopeMenu();
-      updateSettingsDiffIndicators();
-    });
-  });
+  menu.innerHTML =
+    `<label class="multiselect__option"><input type="checkbox" data-doc-scope="all" ${allSelected ? "checked" : ""} /><span><strong>All documents (${indexedDocuments.length})</strong></span></label>` +
+    indexedDocuments
+      .map((doc) => {
+        const checked = !allSelected && currentSettings.documentIds.includes(doc.id);
+        return `<label class="multiselect__option"><input type="checkbox" data-doc-scope="${escapeHtml(doc.id)}" ${checked ? "checked" : ""} /><span>${escapeHtml(doc.title)} <small>${doc.chunk_count} passages</small></span></label>`;
+      })
+      .join("");
+  if (focusValue) {
+    menu.querySelector(`input[data-doc-scope="${CSS.escape(focusValue)}"]`)?.focus();
+  }
 }
 
 /* =====================================================================
-   EXECUTE RAG QUERY WITH PROGRESS STEPS & STREAMING (A.8)
+   RUN A QUESTION (SSE stream with JSON fallback)
    ===================================================================== */
+const STAGE_TEXT = {
+  retrieving: "Searching the vector and keyword indexes…",
+  reranking: "Scoring candidates with the reranker…",
+  generating: "Writing an answer from the selected passages…",
+};
+
 function updateStepperStage(stage) {
-  const stepRet = document.getElementById("step-retrieving");
-  const stepRer = document.getElementById("step-reranking");
-  const stepGen = document.getElementById("step-generating");
-  const statusText = document.getElementById("stepper-status-text");
-  if (!stepRet || !stepRer || !stepGen) return;
-
-  stepRet.classList.remove("active", "done");
-  stepRer.classList.remove("active", "done");
-  stepGen.classList.remove("active", "done");
-
-  if (stage === "retrieving") {
-    stepRet.classList.add("active");
-    if (statusText) statusText.textContent = "Searching dense + sparse indexes...";
-  } else if (stage === "reranking") {
-    stepRet.classList.add("done");
-    stepRer.classList.add("active");
-    if (statusText) statusText.textContent = "Scoring candidates with MiniLM-L-6-v2...";
-  } else if (stage === "generating") {
-    stepRet.classList.add("done");
-    stepRer.classList.add("done");
-    stepGen.classList.add("active");
-    if (statusText) statusText.textContent = "Generating grounded answer with citations...";
-  }
+  const order = ["retrieving", "reranking", "generating"];
+  const idx = order.indexOf(stage);
+  order.forEach((s, i) => {
+    const el = $(`step-${s}`);
+    if (!el) return;
+    el.classList.toggle("is-active", i === idx);
+    el.classList.toggle("is-done", i < idx);
+  });
+  if (STAGE_TEXT[stage]) $("stepper-status-text").textContent = STAGE_TEXT[stage];
 }
 
 let activeAskController = null;
 let activeAskRequestId = 0;
 const chunkTextStates = new Map();
 
+function buildAskPayload() {
+  return {
+    question: $("question-input").value.trim(),
+    mode: currentSettings.mode,
+    top_k: currentSettings.topK,
+    candidate_pool: currentSettings.candidatePool,
+    use_reranker: currentSettings.useReranker,
+    query_expansion: currentSettings.queryExpansion !== false,
+    document_ids: currentSettings.documentIds.length ? currentSettings.documentIds : null,
+    scope_mode: $("ask-scope-mode")?.value || currentSettings.scopeMode || "all",
+    rerank_min_score: currentSettings.rerankMinScore,
+    rerank_relative_factor: currentSettings.rerankRelativeFactor,
+    rerank_max_chunks: currentSettings.rerankMaxChunks,
+    llm_model: currentSettings.llmModel,
+    temperature: currentSettings.temperature,
+  };
+}
+
 function clearPlaygroundResults() {
   lastAskResponse = null;
   chunkTextStates.clear();
-
-  const answerEmpty = document.getElementById("answer-empty");
-  const answerErr = document.getElementById("answer-error");
-  const answerAbstain = document.getElementById("answer-abstain-box");
-  const answerOut = document.getElementById("answer-output");
-  if (answerEmpty) answerEmpty.classList.add("hidden");
-  if (answerErr) {
-    answerErr.classList.add("hidden");
-    answerErr.innerHTML = "";
-  }
-  if (answerAbstain) answerAbstain.classList.add("hidden");
-  if (answerOut) {
-    answerOut.classList.add("hidden");
-    answerOut.innerHTML = "";
-  }
-
-  const citErr = document.getElementById("citations-error");
-  const citList = document.getElementById("citations-list");
-  const citCount = document.getElementById("citation-count");
-  if (citErr) {
-    citErr.classList.add("hidden");
-    citErr.innerHTML = "";
-  }
-  if (citList) citList.innerHTML = "";
-  if (citCount) citCount.textContent = "0";
-
-  const chkErr = document.getElementById("chunks-error");
-  const chkList = document.getElementById("chunks-list");
-  const chkCount = document.getElementById("chunk-count");
-  const chkSummary = document.getElementById("context-used-summary");
-  if (chkErr) {
-    chkErr.classList.add("hidden");
-    chkErr.innerHTML = "";
-  }
-  if (chkList) chkList.innerHTML = "";
-  if (chkCount) chkCount.textContent = "0";
-  if (chkSummary) chkSummary.textContent = "0 used / 0 retrieved";
-
-  const metErr = document.getElementById("metrics-error");
-  if (metErr) {
-    metErr.classList.add("hidden");
-    metErr.innerHTML = "";
-  }
-  [
-    "metric-retrieval-ms",
-    "metric-rerank-inline",
-    "metric-llm-ms",
-    "metric-total-ms",
-    "metric-tokens-total",
-    "metric-retrieval-card",
-    "metric-llm-card",
-    "metric-total-card",
-    "metric-tokens-card",
-  ].forEach((id) => {
-    const el = document.getElementById(id);
-    if (el) el.textContent = "—";
-  });
-  const promptEl = document.getElementById("prompt-sent-content");
-  if (promptEl) promptEl.textContent = "";
-  const eqRow = document.getElementById("expanded-queries-row");
-  const eqList = document.getElementById("expanded-queries-list");
-  if (eqRow) eqRow.classList.add("hidden");
-  if (eqList) eqList.textContent = "";
-  const fbRow = document.getElementById("fallback-used-row");
-  const fbLabel = document.getElementById("fallback-used-label");
-  if (fbRow) fbRow.classList.add("hidden");
-  if (fbLabel) fbLabel.textContent = "";
-
-  const copyAnsBtn = document.getElementById("copy-answer-btn");
-  const copyJsonBtn = document.getElementById("copy-json-btn");
-  if (copyAnsBtn) copyAnsBtn.disabled = true;
-  if (copyJsonBtn) copyJsonBtn.disabled = true;
+  ["answer-empty", "answer-error", "answer-abstain-box", "answer-output", "citations-error", "chunks-error", "metrics-error", "expanded-queries-row", "fallback-used-row", "agent-trace"].forEach((id) => show($(id), false));
+  $("answer-output").innerHTML = "";
+  $("answer-error").innerHTML = "";
+  $("citations-list").innerHTML = "";
+  $("chunks-list").innerHTML = "";
+  $("citation-count").textContent = "0";
+  $("chunk-count").textContent = "0";
+  $("context-used-summary").textContent = "0 used of 0";
+  ["metric-retrieval-ms", "metric-rerank-inline", "metric-llm-ms", "metric-total-ms", "metric-tokens-total", "metric-retrieval-card", "metric-llm-card", "metric-total-card", "metric-tokens-card"].forEach((id) => { $(id).textContent = "—"; });
+  $("prompt-sent-content").textContent = "";
+  $("copy-answer-btn").disabled = true;
+  $("copy-json-btn").disabled = true;
 }
 
-function renderSectionError(el, friendlyTitle, err, retryFnCall = "retryAskQuery()") {
-  console.error(friendlyTitle, err);
+function renderSectionError(el, friendlyTitle, err, retryFn = () => runAskQuery(), hint = "") {
+  console.warn(friendlyTitle, err);
   if (!el) return;
-  const detailText = err && (err.stack || err.message) ? String(err.stack || err.message) : String(err || "Unknown error");
+  const detailText = err && (err.stack || err.message) ? String(err.message || err.stack) : String(err || "Unknown error");
   el.innerHTML = `
-    <div class="section-error-row">
-      <span>${escapeHtml(friendlyTitle)}</span>
-      <button type="button" class="secondary-btn error-retry-btn" onclick="${retryFnCall}">Retry</button>
+    <div class="notice__row">
+      <span class="notice__title">${escapeHtml(friendlyTitle)}</span>
+      <button type="button" class="btn btn--ghost" data-retry>Try again</button>
     </div>
-    <details class="error-details">
-      <summary>Details</summary>
-      <pre>${escapeHtml(detailText)}</pre>
-    </details>
-  `;
-  el.classList.remove("hidden");
+    ${hint ? `<p class="notice__text">${escapeHtml(hint)}</p>` : ""}
+    <details class="disclosure"><summary class="disclosure__summary">Error details</summary><pre>${escapeHtml(detailText)}</pre></details>`;
+  el.querySelector("[data-retry]").addEventListener("click", retryFn);
+  el.hidden = false;
 }
 
 window.retryAskQuery = function () {
   runAskQuery();
 };
 
-window.retryAskSection = function (sectionName) {
-  if (!lastAskResponse) {
-    runAskQuery();
+async function runAskQuery() {
+  const payload = buildAskPayload();
+  if (!payload.question) {
+    $("question-input").focus();
+    showToast("Type a question first.", "error");
     return;
   }
-  if (sectionName === "answer") {
-    const el = document.getElementById("answer-error");
-    if (el) el.classList.add("hidden");
-    try {
-      renderAnswerSection(lastAskResponse);
-    } catch (err) {
-      renderSectionError(el, "Could not render the answer.", err, "retryAskSection('answer')");
-    }
-  } else if (sectionName === "citations") {
-    const el = document.getElementById("citations-error");
-    if (el) el.classList.add("hidden");
-    try {
-      renderCitationsSection(lastAskResponse);
-    } catch (err) {
-      renderSectionError(el, "Could not render citations.", err, "retryAskSection('citations')");
-    }
-  } else if (sectionName === "chunks") {
-    const el = document.getElementById("chunks-error");
-    if (el) el.classList.add("hidden");
-    try {
-      renderChunksSection(lastAskResponse);
-    } catch (err) {
-      renderSectionError(el, "Could not render retrieved context.", err, "retryAskSection('chunks')");
-    }
-  } else if (sectionName === "metrics") {
-    const el = document.getElementById("metrics-error");
-    if (el) el.classList.add("hidden");
-    try {
-      renderMetricsSection(lastAskResponse);
-    } catch (err) {
-      renderSectionError(el, "Could not render run metrics.", err, "retryAskSection('metrics')");
-    }
-  }
-};
-
-async function runAskQuery() {
-  const question = document.getElementById("question-input").value.trim();
-  if (!question) return;
-
-  if (activeAskController) {
-    activeAskController.abort();
-  }
+  if (activeAskController) activeAskController.abort();
   const controller = new AbortController();
   activeAskController = controller;
   const reqId = ++activeAskRequestId;
@@ -1315,24 +1022,7 @@ async function runAskQuery() {
   setPlaygroundLoadingState(true);
   updateStepperStage("retrieving");
 
-  const payload = {
-    question,
-    mode: currentSettings.mode,
-    top_k: currentSettings.topK,
-    candidate_pool: currentSettings.candidatePool,
-    use_reranker: currentSettings.useReranker,
-    query_expansion: currentSettings.queryExpansion !== false,
-    document_ids: currentSettings.documentIds.length ? currentSettings.documentIds : null,
-    scope_mode: document.getElementById("ask-scope-mode")?.value || currentSettings.scopeMode || "all",
-    rerank_min_score: currentSettings.rerankMinScore,
-    rerank_relative_factor: currentSettings.rerankRelativeFactor,
-    rerank_max_chunks: currentSettings.rerankMaxChunks,
-    llm_model: currentSettings.llmModel,
-    temperature: currentSettings.temperature,
-  };
-
   try {
-    // Try SSE streaming endpoint first for live step transitions + streamed answer
     const res = await fetch("/api/v1/ask/stream", {
       method: "POST",
       headers: { "Content-Type": "application/json" },
@@ -1346,7 +1036,6 @@ async function runAskQuery() {
       const decoder = new TextDecoder();
       let buffer = "";
       let finalData = null;
-
       while (true) {
         const { value, done } = await reader.read();
         if (reqId !== activeAskRequestId) return;
@@ -1354,7 +1043,6 @@ async function runAskQuery() {
         buffer += decoder.decode(value, { stream: true });
         const parts = buffer.split("\n\n");
         buffer = parts.pop() || "";
-
         for (const chunkStr of parts) {
           const line = chunkStr.trim();
           if (!line.startsWith("data:")) continue;
@@ -1364,16 +1052,15 @@ async function runAskQuery() {
           if (evt.stage === "retrieving" || evt.stage === "reranking" || evt.stage === "generating") {
             updateStepperStage(evt.stage);
           } else if (evt.stage === "delta" && evt.text) {
-            const ansBox = document.getElementById("answer-output");
-            document.getElementById("answer-loading").classList.add("hidden");
-            ansBox.classList.remove("hidden");
+            const ansBox = $("answer-output");
+            show($("answer-loading"), false);
+            ansBox.hidden = false;
             ansBox.innerHTML = renderSafeMarkdown(evt.text, { allowCitations: true });
           } else if (evt.stage === "done" && evt.response) {
             finalData = evt.response;
           }
         }
       }
-
       if (finalData) {
         if (reqId !== activeAskRequestId) return;
         lastAskResponse = finalData;
@@ -1383,7 +1070,6 @@ async function runAskQuery() {
       }
     }
 
-    // Fallback to standard JSON POST /api/v1/ask
     updateStepperStage("reranking");
     const stdRes = await fetch("/api/v1/ask", {
       method: "POST",
@@ -1392,12 +1078,10 @@ async function runAskQuery() {
       signal: controller.signal,
     });
     if (reqId !== activeAskRequestId) return;
-
     if (!stdRes.ok) {
       const errJson = await stdRes.json().catch(() => ({}));
       throw new Error(errJson.detail || `HTTP ${stdRes.status}`);
     }
-
     const data = await stdRes.json();
     if (reqId !== activeAskRequestId) return;
     lastAskResponse = data;
@@ -1409,263 +1093,326 @@ async function runAskQuery() {
     setPlaygroundLoadingState(false);
     renderPlaygroundError(err);
   } finally {
-    if (activeAskController === controller) {
-      activeAskController = null;
-    }
+    if (activeAskController === controller) activeAskController = null;
   }
 }
 
+function setStatus(text, tone = "") {
+  const pill = $("answer-state-pill");
+  pill.className = `status-tag${tone ? ` status-tag--${tone}` : ""}`;
+  pill.textContent = text;
+}
+
 function setPlaygroundLoadingState(isLoading) {
-  const submitBtn = document.getElementById("ask-submit-btn");
-  const submitLabel = document.getElementById("ask-submit-label");
-  submitBtn.disabled = isLoading;
-  submitLabel.textContent = isLoading ? "Running..." : "Run";
-
-  document.getElementById("ask-inline-loading").classList.toggle("hidden", !isLoading);
-  document.getElementById("answer-loading").classList.toggle("hidden", !isLoading);
-  document.getElementById("citations-loading").classList.toggle("hidden", !isLoading);
-  document.getElementById("chunks-loading").classList.toggle("hidden", !isLoading);
-  document.getElementById("metrics-loading").classList.toggle("hidden", !isLoading);
-
+  $("ask-submit-btn").disabled = isLoading;
+  $("ask-submit-label").textContent = isLoading ? "Asking…" : "Ask";
+  ["ask-inline-loading", "answer-loading", "citations-loading", "chunks-loading", "metrics-loading"].forEach((id) => show($(id), isLoading));
   if (isLoading) {
-    const statePill = document.getElementById("answer-state-pill");
-    statePill.className = "state-pill";
-    statePill.textContent = "Running...";
+    show($("answer-empty"), false);
+    setStatus("Working…");
   }
 }
 
 function renderPlaygroundError(err) {
-  const statePill = document.getElementById("answer-state-pill");
-  statePill.className = "state-pill pill-error";
-  statePill.textContent = "Error";
-
+  setStatus("Error", "danger");
+  const offline = typeof navigator !== "undefined" && navigator.onLine === false;
   renderSectionError(
-    document.getElementById("answer-error"),
-    "Something went wrong while running your question.",
+    $("answer-error"),
+    "The question didn’t go through.",
     err,
-    "retryAskQuery()"
+    () => runAskQuery(),
+    offline ? "You seem to be offline. Reconnect, then try again." : "The server may be busy or restarting. Try again in a moment."
   );
-  renderSectionError(
-    document.getElementById("citations-error"),
-    "Unable to verify citations for this request.",
-    err,
-    "retryAskQuery()"
-  );
-  renderSectionError(
-    document.getElementById("chunks-error"),
-    "Could not retrieve document context.",
-    err,
-    "retryAskQuery()"
-  );
+  $("citations-list").innerHTML = `<p class="rail-empty">No sources, because the request failed.</p>`;
+  $("chunks-list").innerHTML = `<p class="rail-empty">Nothing retrieved, because the request failed.</p>`;
 }
 
 function formatPlainSelectionReason(reasonStr) {
   if (!reasonStr) return "";
   let s = String(reasonStr).trim();
-  if (s.toLowerCase().startsWith("dropped:")) {
-    s = "Dropped:" + s.slice(8);
-  } else if (s.toLowerCase().startsWith("used:")) {
-    s = "Used:" + s.slice(5);
-  }
+  if (s.toLowerCase().startsWith("dropped:")) s = "Not used:" + s.slice(8);
+  else if (s.toLowerCase().startsWith("used:")) s = "Used:" + s.slice(5);
   return s;
 }
 
+function isUsedChunk(c) {
+  return Boolean(c.selected) || c.selection_status === "used";
+}
+
+function bestRerank(chunks) {
+  return (chunks || []).reduce((mx, c) => Math.max(mx, Number(c.rerank_score ?? c.final_score ?? 0)), 0);
+}
+
 function renderAnswerSection(data) {
-  const statePill = document.getElementById("answer-state-pill");
-  const emptyBox = document.getElementById("answer-empty");
-  const errorBox = document.getElementById("answer-error");
-  const abstainBox = document.getElementById("answer-abstain-box");
-  const answerBox = document.getElementById("answer-output");
+  const emptyBox = $("answer-empty");
+  const errorBox = $("answer-error");
+  const abstainBox = $("answer-abstain-box");
+  const answerBox = $("answer-output");
+  [emptyBox, errorBox, abstainBox, answerBox].forEach((el) => show(el, false));
 
-  emptyBox.classList.add("hidden");
-  errorBox.classList.add("hidden");
-  abstainBox.classList.add("hidden");
-  answerBox.classList.add("hidden");
+  $("copy-answer-btn").disabled = false;
+  $("copy-json-btn").disabled = false;
+  show($("prompt-drawer"), !isReadOnlyVisitor());
+  $("prompt-sent-content").textContent = isReadOnlyVisitor() ? "" : (data.prompt_sent || "(No prompt was sent to the model)");
 
-  document.getElementById("copy-answer-btn").disabled = false;
-  document.getElementById("copy-json-btn").disabled = false;
-  const promptDrawer = document.getElementById("prompt-drawer");
-  if (promptDrawer) {
-    promptDrawer.classList.toggle("hidden", isReadOnlyVisitor());
-  }
-  document.getElementById("prompt-sent-content").textContent =
-    isReadOnlyVisitor() ? "" : (data.prompt_sent || "(No LLM prompt sent)");
-
-  const citSummary =
-    data.citation_summary ||
-    `Verified ${data.verified_citations_count || 0}/${data.total_citations_count || 0} citations`;
+  const chunks = data.retrieved_chunks || [];
+  const floor = Number((data.effective_settings && data.effective_settings.rerank_min_score) ?? currentSettings.rerankMinScore);
 
   if (data.error) {
-    statePill.className = "state-pill pill-error";
-    statePill.textContent = "LLM Error";
+    setStatus("Model error", "danger");
+    const usedCount = chunks.filter(isUsedChunk).length;
     renderSectionError(
       errorBox,
-      "The language model could not generate an answer.",
+      "The model couldn’t write an answer.",
       new Error(String(data.error)),
-      "retryAskQuery()"
+      () => runAskQuery(),
+      usedCount
+        ? `Search worked: ${usedCount} passage${usedCount === 1 ? " was" : "s were"} selected and ${usedCount === 1 ? "is" : "are"} shown in the margin. Only the writing step failed.`
+        : "Search finished, but the writing step failed."
     );
   } else if (data.abstained) {
-    statePill.className = "state-pill pill-abstained";
-    statePill.textContent = "Not found in documents";
-    document.getElementById("abstain-message-text").textContent =
-      data.answer || "I don’t have enough information in the provided documents.";
+    setStatus("No answer", "refuse");
+    $("abstain-message-text").textContent = data.answer || "I don’t have enough information in the provided documents.";
+    const usedChunks = chunks.filter(isUsedChunk);
+    const best = bestRerank(chunks);
     let reasonText = data.abstain_reason || "";
-    if (!reasonText) {
-      const chunks = data.retrieved_chunks || [];
-      const usedChunks = chunks.filter((c) => Boolean(c.selected) || c.selection_status === "used");
-      if (usedChunks.length > 0) {
-        reasonText = `The model found no supporting evidence in the ${usedChunks.length} chunks it was given`;
-      } else {
-        const minSc = Number(
-          (data.effective_settings && data.effective_settings.rerank_min_score) ??
-            currentSettings.rerankMinScore
-        );
-        const bestSc = chunks.reduce(
-          (mx, c) => Math.max(mx, Number(c.rerank_score ?? c.final_score ?? 0)),
-          0
-        );
-        reasonText = `No relevant passage found (best rerank score ${bestSc.toFixed(2)}, below the ${minSc.toFixed(2)} minimum)`;
+    const byThreshold = data.refusal_source === "threshold" || (!data.refusal_source && usedChunks.length === 0);
+    if (byThreshold) {
+      reasonText = `The closest passage scored ${best.toFixed(2)}. An answer needs at least ${floor.toFixed(2)}, so nothing was sent to the model and nothing was made up.`;
+    } else if (!reasonText || data.refusal_source === "model") {
+      reasonText = `The model read the ${usedChunks.length} passage${usedChunks.length === 1 ? "" : "s"} it was given and found nothing that answers the question, so it didn’t guess.`;
+    }
+    $("abstain-reason-detail").textContent = reasonText;
+    const meter = $("abstain-meter");
+    if (byThreshold && chunks.length) {
+      meter.hidden = false;
+      const fill = $("abstain-meter-fill");
+      fill.style.setProperty("--v", "0");
+      meter.style.setProperty("--floor", String(Math.min(1, Math.max(0, floor))));
+      $("abstain-meter-best").textContent = `best ${best.toFixed(2)}`;
+      $("abstain-meter-floor-label").textContent = `needed ${floor.toFixed(2)}`;
+      requestAnimationFrame(() => requestAnimationFrame(() => fill.style.setProperty("--v", String(Math.min(1, Math.max(0.005, best))))));
+    } else {
+      meter.hidden = true;
+    }
+    $("show-abstain-chunks-btn").hidden = chunks.length === 0;
+    abstainBox.hidden = false;
+  } else {
+    const verified = Number(data.verified_citations_count || 0);
+    const total = Number(data.total_citations_count || 0);
+    setStatus(total ? `${verified} of ${total} citations verified` : "No citations", total && verified === total ? "ok" : "warn");
+    answerBox.innerHTML = renderSafeMarkdown(data.answer, { allowCitations: true });
+    decorateAnswerMarkers(answerBox, data.citations || []);
+    answerBox.hidden = false;
+  }
+}
+
+/* Each [n] marker gets the index of the claim it belongs to (the k-th [n] in the answer is the k-th citation numbered n). */
+function decorateAnswerMarkers(answerBox, citations) {
+  const seen = {};
+  answerBox.querySelectorAll(".cite[data-cite]").forEach((m) => {
+    const n = m.dataset.cite;
+    seen[n] = (seen[n] || 0) + 1;
+    const matches = citations.map((c, i) => ({ c, i })).filter(({ c }) => String(c.citation_number) === n);
+    const match = matches[seen[n] - 1] || matches[0];
+    if (match) {
+      m.dataset.ci = String(match.i);
+      if (!match.c.verified) {
+        m.classList.add("cite--unverified");
+        m.setAttribute("aria-label", `Source ${n}, unverified. Show the passage`);
       }
     }
-    document.getElementById("abstain-reason-detail").textContent = reasonText;
-    abstainBox.classList.remove("hidden");
-  } else {
-    statePill.className = "state-pill pill-grounded";
-    statePill.textContent = citSummary;
-    answerBox.innerHTML = renderSafeMarkdown(data.answer, { allowCitations: true });
-    answerBox.classList.remove("hidden");
-  }
+  });
 }
 
 function renderAskResponse(data) {
   chunkTextStates.clear();
-
-  try {
-    renderAnswerSection(data);
-  } catch (err) {
-    const statePill = document.getElementById("answer-state-pill");
-    if (statePill) {
-      statePill.className = "state-pill pill-error";
-      statePill.textContent = "Error";
+  const steps = [
+    ["answer-error", "Could not display the answer.", () => renderAnswerSection(data)],
+    ["citations-error", "Could not display the sources.", () => renderCitationsSection(data)],
+    ["chunks-error", "Could not display the retrieved passages.", () => { showDroppedChunks = Boolean(data.abstained); renderChunksSection(data); }],
+    ["metrics-error", "Could not display the run metrics.", () => renderMetricsSection(data)],
+  ];
+  steps.forEach(([errId, title, fn]) => {
+    try {
+      fn();
+    } catch (err) {
+      renderSectionError($(errId), title, err, () => { $(errId).hidden = true; try { fn(); } catch (e) { renderSectionError($(errId), title, e); } });
     }
-    renderSectionError(
-      document.getElementById("answer-error"),
-      "Could not display the generated answer.",
-      err,
-      "retryAskSection('answer')"
-    );
-  }
-
-  try {
-    renderCitationsSection(data);
-  } catch (err) {
-    renderSectionError(
-      document.getElementById("citations-error"),
-      "Could not verify or display citations for this answer.",
-      err,
-      "retryAskSection('citations')"
-    );
-  }
-
-  showDroppedChunks = false;
-  try {
-    renderChunksSection(data);
-  } catch (err) {
-    renderSectionError(
-      document.getElementById("chunks-error"),
-      "Could not display retrieved document chunks.",
-      err,
-      "retryAskSection('chunks')"
-    );
-  }
-
-  try {
-    renderMetricsSection(data);
-  } catch (err) {
-    renderSectionError(
-      document.getElementById("metrics-error"),
-      "Could not display run metrics.",
-      err,
-      "retryAskSection('metrics')"
-    );
-  }
+  });
 }
 
+/* Sources used: one card per cited passage, with the supporting sentences pre-wrapped for the highlighter. */
 function renderCitationsSection(data) {
-  const citList = document.getElementById("citations-list");
-  const countEl = document.getElementById("citation-count");
+  const citList = $("citations-list");
   const citations = data.citations || [];
-  if (countEl) countEl.textContent = String(citations.length);
+  const chunks = data.retrieved_chunks || [];
+  const byNumber = new Map();
+  citations.forEach((c, i) => {
+    const key = c.citation_number;
+    if (!byNumber.has(key)) byNumber.set(key, []);
+    byNumber.get(key).push({ ...c, _i: i });
+  });
+  $("citation-count").textContent = String(byNumber.size);
 
   if (citations.length === 0) {
-    const emptyMsg = data.abstained
-      ? "Abstained — no citations emitted because the answer was not found in the indexed documents."
-      : "No inline citations emitted for this response.";
-    citList.innerHTML = `<div class="empty-state-box">${escapeHtml(emptyMsg)}</div>`;
+    const msg = data.abstained
+      ? "No sources, because nothing in the documents answers this."
+      : data.error
+      ? "No sources, because no answer was written. The passages the search selected are listed below."
+      : "This answer has no citations.";
+    citList.innerHTML = `<p class="rail-empty">${escapeHtml(msg)}</p>`;
     return;
   }
 
-  citList.innerHTML = citations
-    .map((c) => {
-      const sim = Number(c.similarity_score || 0);
-      let badgeClass = "sim-red";
-      let badgeText = `Unverified (${sim.toFixed(2)})`;
-      if (c.verified && sim >= 0.5) {
-        badgeClass = "sim-green";
-        badgeText = `Verified (${sim.toFixed(2)})`;
-      } else if (c.verified && sim >= 0.25) {
-        badgeClass = "sim-amber";
-        badgeText = `Verified (${sim.toFixed(2)})`;
-      }
-
-      const cleanQuote = cleanQuoteText(c.quote);
-
+  citList.innerHTML = [...byNumber.entries()]
+    .sort((a, b) => a[0] - b[0])
+    .map(([n, group]) => {
+      const chunk = chunks.find((c) => Number(c.context_index) === Number(n)) || chunks.find((c) => c.chunk_id === group[0].chunk_id);
+      const body = chunk ? renderSafeMarkdown(normalizeEllipsis(chunk.content || "")) : renderSafeMarkdown(cleanQuoteText(group[0].quote));
+      const claims = group
+        .map((c) => {
+          const sim = Number(c.similarity_score || 0);
+          const tone = !c.verified ? "danger" : sim >= 0.5 ? "ok" : "warn";
+          const label = !c.verified ? "Not verified" : sim >= 0.5 ? "Verified" : "Weak match";
+          return `<li class="passage__claim"><span class="status-tag status-tag--${tone}">${label} ${sim.toFixed(2)}</span> ${c.claim ? `“${renderInlineMarkdown(escapeHtml(c.claim), false)}”` : ""}</li>`;
+        })
+        .join("");
+      const heading = chunk && chunk.heading ? chunk.heading.split(">").pop().trim() : "";
       return `
-        <div class="citation-card" id="citation-card-${c.citation_number}">
-          <div class="citation-header">
-            <div class="citation-header-left">
-              <button type="button" class="cite-badge" onclick="highlightCitation(${c.citation_number})">[${c.citation_number}]</button>
-              <strong>${escapeHtml(c.document_title)}</strong>
-              <span class="sim-badge ${badgeClass}">${badgeText}</span>
-            </div>
-            <span class="chunk-id-tag">${escapeHtml(c.chunk_id)}</span>
+        <article class="passage passage--used" id="source-${n}" data-source="${n}" tabindex="-1" aria-labelledby="source-${n}-title">
+          <div class="passage__head">
+            <span class="passage__num" aria-hidden="true">${n}</span>
+            <h3 class="passage__title" id="source-${n}-title"><span class="sr-only">Source ${n}: </span>${escapeHtml(group[0].document_title)}${heading ? `<span class="passage__heading">${escapeHtml(heading)}</span>` : ""}</h3>
           </div>
-          ${
-            c.claim
-              ? `<div class="claim-row"><strong>Claim:</strong> ${renderInlineMarkdown(escapeHtml(c.claim), false)}</div>`
-              : ""
-          }
-          <div class="quote-text markdown-body">${renderSafeMarkdown(cleanQuote, { allowCitations: false })}</div>
-        </div>
-      `;
+          <div class="passage__body markdown-body" data-passage-body>${body}</div>
+          <ul class="passage__verify">${claims}</ul>
+          <div class="passage__meta"><span>${escapeHtml(group[0].chunk_id)}</span>${chunk && chunk.rerank_score != null ? `<span>rerank ${Number(chunk.rerank_score).toFixed(2)}</span>` : ""}</div>
+          <button type="button" class="btn btn--quiet passage__toggle" data-back-to-cite="${n}">Back to the answer</button>
+        </article>`;
     })
     .join("");
+
+  // Wrap each claim's supporting sentence so the highlighter can light it later.
+  citList.querySelectorAll("[data-source]").forEach((card) => {
+    const group = byNumber.get(Number(card.dataset.source)) || [];
+    const body = card.querySelector("[data-passage-body]");
+    group.forEach((c) => {
+      const found = wrapQuote(body, cleanQuoteText(c.quote), c._i);
+      if (!found && c.quote) {
+        body.insertAdjacentHTML("beforeend", `<p class="md-para"><span class="kicker">Supporting sentence</span><br>${escapeHtml(cleanQuoteText(c.quote))}</p>`);
+        wrapQuote(body, cleanQuoteText(c.quote), c._i);
+      }
+    });
+  });
+}
+
+/* Finds `quote` in el's text (ignoring case and spacing) and wraps each word in .hl-w inside .hl[data-q]. */
+function wrapQuote(el, quote, qIndex) {
+  const norm = (s) => s.toLowerCase().replace(/[“”"’‘]/g, "'").replace(/\s+/g, " ");
+  let needle = norm(String(quote || "").replace(/(\.\.\.|…)$/, "").trim());
+  if (needle.length < 4) return false;
+  const walker = document.createTreeWalker(el, NodeFilter.SHOW_TEXT);
+  const nodes = [];
+  let raw = "";
+  while (walker.nextNode()) {
+    nodes.push({ node: walker.currentNode, start: raw.length });
+    raw += walker.currentNode.nodeValue;
+  }
+  // Build a whitespace-collapsed copy with a map back to raw offsets.
+  let normText = "";
+  const map = [];
+  let prevSpace = false;
+  for (let i = 0; i < raw.length; i++) {
+    const ch = raw[i];
+    if (/\s/.test(ch)) {
+      if (prevSpace) continue;
+      prevSpace = true;
+      normText += " ";
+    } else {
+      prevSpace = false;
+      normText += norm(ch);
+    }
+    map.push(i);
+  }
+  let at = normText.indexOf(needle);
+  if (at === -1 && needle.length > 60) {
+    needle = needle.slice(0, 60);
+    at = normText.indexOf(needle);
+  }
+  if (at === -1) return false;
+  const rawStart = map[at];
+  const rawEnd = map[at + needle.length - 1] + 1;
+  let wordIndex = 0;
+  nodes.forEach(({ node, start }) => {
+    const end = start + node.nodeValue.length;
+    if (end <= rawStart || start >= rawEnd) return;
+    const from = Math.max(0, rawStart - start);
+    const to = Math.min(node.nodeValue.length, rawEnd - start);
+    const middle = from > 0 ? node.splitText(from) : node;
+    middle.splitText(to - from);
+    const wrap = document.createElement("span");
+    wrap.className = "hl";
+    wrap.dataset.q = String(qIndex);
+    middle.nodeValue.split(/(\s+)/).forEach((part) => {
+      if (!part) return;
+      if (/^\s+$/.test(part)) {
+        wrap.appendChild(document.createTextNode(part));
+      } else {
+        const w = document.createElement("span");
+        w.className = "hl-w";
+        w.style.setProperty("--i", String(wordIndex++));
+        w.textContent = part;
+        wrap.appendChild(w);
+      }
+    });
+    middle.parentNode.replaceChild(wrap, middle);
+  });
+  return true;
+}
+
+function activateCitation(marker, { scroll = true } = {}) {
+  const n = marker.dataset.cite;
+  const ci = marker.dataset.ci;
+  const scope = marker.closest(".tab-panel, .specimen") || document;
+  scope.querySelectorAll(".cite.is-active").forEach((m) => { m.classList.remove("is-active"); m.removeAttribute("aria-pressed"); });
+  scope.querySelectorAll(".hl.is-lit").forEach((h) => h.classList.remove("is-lit"));
+  scope.querySelectorAll(".passage.is-active").forEach((p) => p.classList.remove("is-active"));
+  marker.classList.add("is-active");
+  marker.setAttribute("aria-pressed", "true");
+
+  const card = scope.querySelector(`[data-source="${n}"]`);
+  if (!card) {
+    showToast(`Source ${n} isn’t in the list of passages.`, "error");
+    return;
+  }
+  card.classList.add("is-active");
+  const lit = ci != null ? card.querySelectorAll(`.hl[data-q="${ci}"]`) : [];
+  const targets = lit.length ? lit : card.querySelectorAll(".hl");
+  // Two frames so the transition runs even when re-lighting the same quote.
+  requestAnimationFrame(() => requestAnimationFrame(() => targets.forEach((h) => h.classList.add("is-lit"))));
+  if (!scroll) return;
+  const sideBySide = window.matchMedia("(min-width: 961px)").matches;
+  const rect = card.getBoundingClientRect();
+  const offscreen = rect.top < 80 || rect.bottom > window.innerHeight;
+  if (!sideBySide || offscreen) {
+    card.scrollIntoView({ block: sideBySide ? "nearest" : "start", behavior: prefersReducedMotion() ? "auto" : "smooth" });
+  }
+  if (!sideBySide) card.focus({ preventScroll: true });
 }
 
 function renderSingleChunkCard(c) {
-  const isUsed = Boolean(c.selected) || c.selection_status === "used";
-  const cardIdNum = c.context_index != null ? c.context_index : `raw-${c._finalRank}`;
-  const statusBadge = isUsed
-    ? `<span class="chunk-status-badge used">USED [${c.context_index || c._finalRank}]</span>`
-    : `<span class="chunk-status-badge dropped">DROPPED</span>`;
-
+  const isUsed = isUsedChunk(c);
+  const label = isUsed ? (c.context_index != null ? String(c.context_index) : "•") : "–";
   const denseVal = c.dense_score != null ? Math.max(0, Math.min(1, Number(c.dense_score))) : null;
-  const densePct = denseVal != null ? Math.round(denseVal * 100) : 0;
-  const denseLabel =
-    c.dense_rank != null && denseVal != null ? `#${c.dense_rank} · ${denseVal.toFixed(2)}` : "—";
-
   const sparseVal = c.sparse_score != null ? Math.max(0, Math.min(1, Number(c.sparse_score))) : null;
-  const sparsePct = sparseVal != null ? Math.round(sparseVal * 100) : 0;
-  const sparseLabel =
-    c.sparse_rank != null && sparseVal != null ? `#${c.sparse_rank} · ${sparseVal.toFixed(2)}` : "—";
-
-  const rrfVal = Number(c.rrf_score || 0);
-  const rrfLabel = rrfVal > 0 ? `#${c._finalRank} · ${rrfVal.toFixed(4)}` : "—";
-
   const rerankVal = c.rerank_score != null ? Math.max(0, Math.min(1, Number(c.rerank_score))) : null;
-  const rerankPct = rerankVal != null ? Math.round(rerankVal * 100) : 0;
-  const rerankLabel =
-    rerankVal != null ? `#${c._finalRank} · ${rerankVal.toFixed(2)}` : "Off";
+  const rrfVal = Number(c.rrf_score || 0);
+  const denseLabel = c.dense_rank != null && denseVal != null ? `#${c.dense_rank} · ${denseVal.toFixed(2)}` : "—";
+  const sparseLabel = c.sparse_rank != null && sparseVal != null ? `#${c.sparse_rank} · ${sparseVal.toFixed(2)}` : "—";
+  const rerankLabel = rerankVal != null ? rerankVal.toFixed(2) : "Off";
+  const rrfLabel = rrfVal > 0 ? rrfVal.toFixed(4) : "—";
+  const floor = Number((lastAskResponse?.effective_settings?.rerank_min_score) ?? currentSettings.rerankMinScore);
 
   const contentId = `chunk-text-${c._finalRank}`;
   const cleanContent = normalizeEllipsis(c.content || "");
@@ -1674,138 +1421,72 @@ function renderSingleChunkCard(c) {
   const fullHtml = needsExpand ? renderSafeMarkdown(cleanContent) : previewHtml;
   chunkTextStates.set(contentId, { previewHtml, fullHtml, expanded: false });
   const plainReason = formatPlainSelectionReason(c.selection_reason);
+  const heading = c.heading ? c.heading.split(">").pop().trim() : "";
 
   return `
-    <div class="chunk-card ${isUsed ? "chunk-used" : "chunk-dropped"}" id="chunk-card-${cardIdNum}">
-      <div class="chunk-header">
-        <div class="chunk-header-left">
-          ${statusBadge}
-          <strong>${escapeHtml(c.document_title)}</strong>
-          <span class="muted-text">Rank #${c._finalRank} &middot; ${c.token_count || 0} tokens</span>
-        </div>
-        <span class="chunk-id-tag">${escapeHtml(c.chunk_id)}</span>
+    <article class="passage ${isUsed ? "passage--used" : "passage--dropped"}" id="chunk-card-${c.context_index != null ? c.context_index : `raw-${c._finalRank}`}">
+      <div class="passage__head">
+        <span class="passage__num" title="${isUsed ? "Sent to the model" : "Not used"}">${label}</span>
+        <h3 class="passage__title"><span class="sr-only">${isUsed ? "Used" : "Not used"}, rank ${c._finalRank}: </span>${escapeHtml(c.document_title)}${heading ? `<span class="passage__heading">${escapeHtml(heading)}</span>` : ""}</h3>
       </div>
-      ${
-        plainReason
-          ? `<div class="selection-reason">${escapeHtml(plainReason)}</div>`
-          : ""
-      }
-      ${c.heading ? `<div class="chunk-heading">${escapeHtml(c.heading)}</div>` : ""}
-      <div class="chunk-content markdown-body" id="${contentId}">${previewHtml}</div>
-      ${
-        needsExpand
-          ? `<button type="button" class="expand-text-btn" onclick="toggleChunkText('${contentId}', this)">Show full text</button>`
-          : ""
-      }
-      <div class="score-bars-grid">
-        <div class="score-bar-item">
-          <div class="score-bar-top"><span>Dense</span><strong>${denseLabel}</strong></div>
-          <div class="score-bar-track"><div class="score-bar-fill fill-dense" style="width:${densePct}%"></div></div>
-        </div>
-        <div class="score-bar-item">
-          <div class="score-bar-top"><span>Sparse</span><strong>${sparseLabel}</strong></div>
-          <div class="score-bar-track"><div class="score-bar-fill fill-sparse" style="width:${sparsePct}%"></div></div>
-        </div>
-        <div class="score-bar-item">
-          <div class="score-bar-top"><span>Rerank</span><strong>${rerankLabel}</strong></div>
-          <div class="score-bar-track"><div class="score-bar-fill fill-rerank" style="width:${rerankPct}%"></div></div>
-        </div>
-        <div class="score-bar-item score-stat-only">
-          <div class="score-bar-top"><span>RRF fusion</span><strong>${rrfLabel}</strong></div>
-          <div class="rrf-stat-note">Rank fusion score (k=60)</div>
-        </div>
-      </div>
-    </div>
-  `;
+      ${plainReason ? `<p class="passage__reason">${escapeHtml(plainReason)}</p>` : ""}
+      <div class="passage__body markdown-body" id="${contentId}">${previewHtml}</div>
+      ${needsExpand ? `<button type="button" class="btn btn--quiet passage__toggle" data-toggle-text="${contentId}" aria-expanded="false" aria-controls="${contentId}">Show full text</button>` : ""}
+      ${rerankVal != null ? `<div class="meter meter--mini" style="--floor:${Math.min(1, floor)}"><span class="meter__track"><span class="meter__fill${rerankVal >= floor ? " meter__fill--ok" : ""}" style="--v:${Math.max(0.005, rerankVal)}"></span><span class="meter__floor"></span></span></div>` : ""}
+      <dl class="passage__scores">
+        <div><dt>Rerank</dt><dd>${rerankLabel}</dd></div>
+        <div><dt>Vector</dt><dd>${denseLabel}</dd></div>
+        <div><dt>Keyword</dt><dd>${sparseLabel}</dd></div>
+        <div><dt>RRF (k=60)</dt><dd>${rrfLabel}</dd></div>
+      </dl>
+      <div class="passage__meta"><span>Rank ${c._finalRank}</span><span>${c.token_count || 0} tokens</span><span>${escapeHtml(c.chunk_id)}</span></div>
+    </article>`;
 }
 
 function renderChunksSection(data) {
-  const chunksList = document.getElementById("chunks-list");
-  const rawChunks = (data.retrieved_chunks || []).map((c, idx) => ({
-    ...c,
-    _finalRank: idx + 1,
-  }));
-
-  const usedCount = rawChunks.filter((c) => c.selected || c.selection_status === "used").length;
-  document.getElementById("chunk-count").textContent = String(rawChunks.length);
-  document.getElementById("context-used-summary").textContent =
-    `${usedCount} used / ${rawChunks.length} retrieved`;
+  const chunksList = $("chunks-list");
+  const rawChunks = (data.retrieved_chunks || []).map((c, idx) => ({ ...c, _finalRank: idx + 1 }));
+  const usedCount = rawChunks.filter(isUsedChunk).length;
+  $("chunk-count").textContent = String(rawChunks.length);
+  $("context-used-summary").textContent = `${usedCount} used of ${rawChunks.length}`;
 
   if (rawChunks.length === 0) {
-    chunksList.innerHTML = `<div class="empty-state-box">No candidate chunks matched the selected document scope or minimum sparse threshold.</div>`;
+    chunksList.innerHTML = `<p class="rail-empty">No passages matched the selected documents or the minimum keyword score. Widen the document scope in Settings and ask again.</p>`;
     return;
   }
 
-  const sortedChunks = [...rawChunks];
+  const sorted = [...rawChunks];
   if (currentChunkSort === "rerank_score") {
-    sortedChunks.sort((a, b) => {
+    sorted.sort((a, b) => {
       const sa = a.rerank_score != null ? Number(a.rerank_score) : Number(a.final_score || 0);
       const sb = b.rerank_score != null ? Number(b.rerank_score) : Number(b.final_score || 0);
       return sb - sa;
     });
-  } else {
-    sortedChunks.sort((a, b) => a._finalRank - b._finalRank);
   }
+  const used = sorted.filter(isUsedChunk);
+  const dropped = sorted.filter((c) => !isUsedChunk(c));
+  const floor = Number((data.effective_settings && data.effective_settings.rerank_min_score) ?? currentSettings.rerankMinScore);
 
-  const usedChunks = sortedChunks.filter((c) => Boolean(c.selected) || c.selection_status === "used");
-  const droppedChunks = sortedChunks.filter((c) => !(Boolean(c.selected) || c.selection_status === "used"));
-
-  let html = "";
-  if (usedChunks.length > 0) {
-    html += usedChunks.map(renderSingleChunkCard).join("");
-  } else {
-    html += `<div class="empty-state-box">0 chunks passed the minimum rerank score threshold (${currentSettings.rerankMinScore.toFixed(2)}).</div>`;
+  let html = used.length
+    ? used.map(renderSingleChunkCard).join("")
+    : `<p class="rail-empty">No passage reached the minimum rerank score (${floor.toFixed(2)}).</p>`;
+  if (dropped.length) {
+    html += `<button type="button" class="btn btn--ghost dropped-toggle" id="toggle-dropped-chunks-btn" aria-expanded="${showDroppedChunks}" aria-controls="dropped-chunks-container">${showDroppedChunks ? "Hide" : "Show"} ${dropped.length} passage${dropped.length === 1 ? "" : "s"} not used</button>
+      <div id="dropped-chunks-container" class="passages"${showDroppedChunks ? "" : " hidden"}>${dropped.map(renderSingleChunkCard).join("")}</div>`;
   }
-
-  if (droppedChunks.length > 0) {
-    html += `
-      <div class="dropped-chunks-collapsible">
-        <button
-          type="button"
-          class="secondary-btn dropped-toggle-btn"
-          id="toggle-dropped-chunks-btn"
-          aria-expanded="${showDroppedChunks ? "true" : "false"}"
-        >
-          <span>${showDroppedChunks ? `Hide ${droppedChunks.length} dropped chunks` : `Show ${droppedChunks.length} dropped chunks`}</span>
-        </button>
-        <div id="dropped-chunks-container" class="chunks-list ${showDroppedChunks ? "" : "hidden"}">
-          ${droppedChunks.map(renderSingleChunkCard).join("")}
-        </div>
-      </div>
-    `;
-  }
-
   chunksList.innerHTML = html;
-
-  const toggleBtn = document.getElementById("toggle-dropped-chunks-btn");
-  const droppedContainer = document.getElementById("dropped-chunks-container");
-  if (toggleBtn && droppedContainer) {
-    toggleBtn.addEventListener("click", () => {
-      showDroppedChunks = !showDroppedChunks;
-      droppedContainer.classList.toggle("hidden", !showDroppedChunks);
-      toggleBtn.setAttribute("aria-expanded", String(showDroppedChunks));
-      toggleBtn.innerHTML = `<span>${
-        showDroppedChunks
-          ? `Hide ${droppedChunks.length} dropped chunks`
-          : `Show ${droppedChunks.length} dropped chunks`
-      }</span>`;
-    });
-  }
 }
 
-window.toggleChunkText = function (contentId, btnEl) {
-  const el = document.getElementById(contentId);
+function toggleChunkText(contentId, btnEl) {
+  const el = $(contentId);
   const state = chunkTextStates.get(contentId);
-  if (!el) return;
-  if (state) {
-    state.expanded = !state.expanded;
-    el.innerHTML = state.expanded ? state.fullHtml : state.previewHtml;
-    btnEl.textContent = state.expanded ? "Collapse text" : "Show full text";
-    return;
-  }
-  const isCollapsed = el.classList.toggle("collapsed");
-  btnEl.textContent = isCollapsed ? "Show full text" : "Collapse text";
-};
+  if (!el || !state) return;
+  state.expanded = !state.expanded;
+  el.innerHTML = state.expanded ? state.fullHtml : state.previewHtml;
+  btnEl.textContent = state.expanded ? "Show less" : "Show full text";
+  btnEl.setAttribute("aria-expanded", String(state.expanded));
+}
+window.toggleChunkText = toggleChunkText;
 
 function renderMetricsSection(data) {
   const retMs = Number(data.retrieval_latency_ms || 0);
@@ -1816,157 +1497,290 @@ function renderMetricsSection(data) {
   const cTok = Number(data.completion_tokens || 0);
   const totTok = Number(data.total_tokens || pTok + cTok);
 
-  document.getElementById("metric-retrieval-ms").textContent = `${retMs.toFixed(1)} ms`;
-  document.getElementById("metric-rerank-inline").textContent = `${rerankMs.toFixed(1)} ms`;
-  document.getElementById("metric-llm-ms").textContent = `${llmMs.toFixed(0)} ms`;
-  document.getElementById("metric-total-ms").textContent = `${totalMs.toFixed(0)} ms`;
-  document.getElementById("metric-tokens-total").textContent = String(totTok);
+  $("metric-retrieval-ms").textContent = fmtMs(retMs, 1);
+  $("metric-rerank-inline").textContent = fmtMs(rerankMs, 1);
+  $("metric-llm-ms").textContent = fmtMs(llmMs);
+  $("metric-total-ms").textContent = fmtMs(totalMs);
+  $("metric-tokens-total").textContent = fmtInt.format(totTok);
+  $("metric-retrieval-card").textContent = fmtMs(retMs, 1);
+  $("metric-llm-card").textContent = fmtMs(llmMs);
+  $("metric-total-card").textContent = fmtMs(totalMs);
+  $("metric-tokens-card").textContent = fmtInt.format(totTok);
+  $("metric-rerank-sub").textContent = `Rerank ${fmtMs(rerankMs, 1)}`;
+  $("metric-model-sub").textContent = (data.effective_settings && data.effective_settings.llm_model) || currentSettings.llmModel;
+  $("metric-status-sub").textContent = data.abstained ? "No answer (refused)" : data.error ? "Model error" : "Answered";
+  $("metric-tokens-sub").textContent = `${fmtInt.format(pTok)} prompt / ${fmtInt.format(cTok)} out`;
 
-  const retCard = document.getElementById("metric-retrieval-card");
-  const llmCard = document.getElementById("metric-llm-card");
-  const totCard = document.getElementById("metric-total-card");
-  const tokCard = document.getElementById("metric-tokens-card");
-  if (retCard) retCard.textContent = `${retMs.toFixed(1)} ms`;
-  if (llmCard) llmCard.textContent = `${llmMs.toFixed(0)} ms`;
-  if (totCard) totCard.textContent = `${totalMs.toFixed(0)} ms`;
-  if (tokCard) tokCard.textContent = String(totTok);
-
-  document.getElementById("metric-rerank-sub").textContent = `Rerank: ${rerankMs.toFixed(1)} ms`;
-  document.getElementById("metric-model-sub").textContent =
-    (data.effective_settings && data.effective_settings.llm_model) || currentSettings.llmModel;
-  document.getElementById("metric-status-sub").textContent = data.abstained
-    ? "Abstained"
-    : "Grounded";
-  document.getElementById("metric-tokens-sub").textContent =
-    `${pTok} prompt / ${cTok} out`;
-
-  const eqRow = document.getElementById("expanded-queries-row");
-  const eqList = document.getElementById("expanded-queries-list");
-  if (eqRow && eqList) {
-    const rewrites = Array.isArray(data.expanded_queries) ? data.expanded_queries : [];
-    if (rewrites.length > 0) {
-      eqList.textContent = rewrites.join(" · ");
-      eqRow.classList.remove("hidden");
-    } else {
-      eqList.textContent = "";
-      eqRow.classList.add("hidden");
-    }
-  }
-
-  const fbRow = document.getElementById("fallback-used-row");
-  const fbLabel = document.getElementById("fallback-used-label");
-  if (fbRow && fbLabel) {
-    if (data.fallback_used === "lexical_evidence") {
-      fbLabel.textContent = "lexical evidence";
-      fbRow.classList.remove("hidden");
-    } else {
-      fbLabel.textContent = "";
-      fbRow.classList.add("hidden");
-    }
-  }
+  const rewrites = Array.isArray(data.expanded_queries) ? data.expanded_queries : [];
+  $("expanded-queries-list").textContent = rewrites.join(" · ");
+  show($("expanded-queries-row"), rewrites.length > 0);
+  const fb = data.fallback_used === "lexical_evidence";
+  $("fallback-used-label").textContent = fb ? "lexical evidence" : "";
+  show($("fallback-used-row"), fb);
 }
 
 window.highlightCitation = function (num) {
-  document.querySelectorAll(".citation-card, .chunk-card").forEach((el) => {
-    el.classList.remove("highlight");
-  });
-  const citSection = document.getElementById("section-citations");
-  if (citSection && !citSection.open) citSection.open = true;
-
-  const citCard = document.getElementById(`citation-card-${num}`);
-  const chunkCard = document.getElementById(`chunk-card-${num}`);
-  if (citCard) {
-    citCard.classList.add("highlight");
-    citCard.scrollIntoView({ behavior: "smooth", block: "center" });
-  }
-  if (chunkCard) {
-    chunkCard.classList.add("highlight");
-  }
+  const marker = document.querySelector(`#answer-output .cite[data-cite="${num}"]`);
+  if (marker) activateCitation(marker);
 };
 
 /* =====================================================================
-   TAB 2: EVALUATION HARNESS (A.4 & D)
+   AGENT TRACE (component; shown only in the local preview with sample data)
+   ===================================================================== */
+function renderAgentTrace(steps) {
+  const list = $("agent-trace-list");
+  list.innerHTML = steps
+    .map(
+      (s) => `<li class="trace__step is-${s.status}">
+        <p class="trace__name">${escapeHtml(s.name)}${s.time ? ` <span class="trace__time">${escapeHtml(s.time)}</span>` : ""}</p>
+        <p class="trace__detail">${s.detail}</p>
+      </li>`
+    )
+    .join("");
+  show($("agent-trace"), true);
+}
+
+const SAMPLE_REFUND = {
+  question: "A customer wants a 700 rupee refund. Who must approve it?",
+  answer: "The shift manager must approve it [1]. Cashiers can only approve refunds up to 500 rupees [1].",
+  quotes: ["Any refund above 500 rupees must be approved by the shift manager.", "Cashiers can approve refunds up to 500 rupees."],
+  used: {
+    chunk_id: "doc_08_bluebird_cafe::chunk_002",
+    document_title: "Bluebird Cafe Staff Handbook",
+    heading: "Bluebird Cafe Staff Handbook > Refund Policy",
+    content: "A customer can get a full refund within 30 minutes of buying a drink if it was made wrong. Cashiers can approve refunds up to 500 rupees. Any refund above 500 rupees must be approved by the shift manager. Bakery items cannot be refunded, but they can be replaced if they are stale.",
+    rerank_score: 0.98,
+  },
+  dropped: {
+    chunk_id: "doc_08_bluebird_cafe::chunk_001",
+    document_title: "Bluebird Cafe Staff Handbook",
+    heading: "Bluebird Cafe Staff Handbook > Staff Roles",
+    content: "…Shift Manager: The shift manager opens and closes the cafe, counts the cash drawer and approves refunds above 500 rupees.",
+    rerank_score: 0.04,
+  },
+};
+
+function renderAgentPreview() {
+  switchToTab("tab-playground");
+  $("question-input").value = SAMPLE_REFUND.question;
+  const data = {
+    question: SAMPLE_REFUND.question,
+    answer: SAMPLE_REFUND.answer,
+    abstained: false,
+    citations: SAMPLE_REFUND.quotes.map((q, i) => ({
+      citation_number: 1, chunk_id: SAMPLE_REFUND.used.chunk_id, document_id: "doc_08_bluebird_cafe", document_title: SAMPLE_REFUND.used.document_title,
+      source: "", claim: i === 0 ? "The shift manager must approve it." : "Cashiers can only approve refunds up to 500 rupees.", quote: q, similarity_score: i === 0 ? 0.81 : 0.77, verified: true,
+    })),
+    verified_citations_count: 2,
+    total_citations_count: 2,
+    retrieved_chunks: [
+      { ...SAMPLE_REFUND.used, selected: true, selection_status: "used", context_index: 1, selection_reason: "Used: sample", token_count: 58, rrf_score: 0.0328 },
+      { ...SAMPLE_REFUND.dropped, selected: false, selection_status: "dropped", context_index: null, selection_reason: "Dropped: below the 0.25 minimum score", token_count: 31, rrf_score: 0.0161 },
+    ],
+    effective_settings: { rerank_min_score: 0.25, llm_model: "sample" },
+  };
+  lastAskResponse = data;
+  renderAskResponse(data);
+  setStatus("Sample", "warn");
+  renderAgentTrace([
+    { name: "Plan", status: "done", time: "Sample", detail: "One fact to find: who can approve a refund above 500 rupees. Search the cafe handbook." },
+    { name: "Search", status: "done", time: "Sample", detail: "Hybrid search found 5 passages. <code>Refund Policy</code> scored 0.98; <code>Staff Roles</code> scored 0.04 and was dropped." },
+    { name: "Check", status: "done", time: "Sample", detail: "Both answer sentences match a sentence in <code>Refund Policy</code>. No second search needed." },
+    { name: "Answer", status: "active", time: "Sample", detail: "Wrote 2 sentences, each citing passage 1." },
+  ]);
+  showToast("Local preview: the answer and agent steps are sample data.");
+}
+
+/* =====================================================================
+   HOME: THE SPECIMEN (question → passages → cited answer)
+   ===================================================================== */
+const SPECIMENS = {
+  answer: {
+    question: SAMPLE_REFUND.question,
+    sentences: [
+      { text: "The shift manager must approve it.", quote: 0 },
+      { text: "Cashiers can only approve refunds up to 500 rupees.", quote: 1 },
+    ],
+    passages: [
+      { ...SAMPLE_REFUND.used, n: 1, used: true },
+      { ...SAMPLE_REFUND.dropped, used: false },
+    ],
+  },
+  refusal: {
+    question: "What is the wifi password?",
+    best: 0.11,
+    floor: 0.25,
+    passages: [
+      { document_title: "Zephyr ZX-400 Router Guide", heading: "Initial Setup", chunk_id: "doc_11_zephyr_router::chunk_001", rerank_score: 0.11, used: false, content: "1. Plug in the power adapter and wait until the green LED blinks. 2. Connect the modem to the WAN port…" },
+      { document_title: "Zephyr ZX-400 Router Guide", heading: "Factory Reset", chunk_id: "doc_11_zephyr_router::chunk_005", rerank_score: 0.04, used: false, content: "To reset the router, hold the Reset button for 10 seconds while the router is powered on, until all LEDs flash once…" },
+    ],
+  },
+};
+let specimenTimers = [];
+
+function specimenPassage(p, i, floor) {
+  const heading = String(p.heading || "").split(">").pop().trim();
+  const score = Number(p.rerank_score);
+  return `
+    <article class="passage ${p.used ? "passage--used" : "passage--dropped"}" ${p.used ? `data-source="${p.n}"` : ""} data-enter="rail" style="--d:${300 + i * 180}">
+      <div class="passage__head">
+        <span class="passage__num" aria-hidden="true">${p.used ? p.n : "–"}</span>
+        <h3 class="passage__title">${escapeHtml(p.document_title)}<span class="passage__heading">${escapeHtml(heading)}${p.used ? "" : " · not used"}</span></h3>
+      </div>
+      <div class="passage__body" data-passage-body><p class="md-para">${escapeHtml(p.content)}</p></div>
+      <div class="meter meter--mini" style="--floor:${floor}"><span class="meter__track"><span class="meter__fill${score >= floor ? " meter__fill--ok" : ""}" data-meter="${Math.max(0.005, score)}"></span><span class="meter__floor"></span></span></div>
+      <div class="passage__meta"><span>rerank ${score.toFixed(2)}${score < floor ? `, below ${floor.toFixed(2)}` : ""}</span><span>${escapeHtml(p.chunk_id)}</span></div>
+    </article>`;
+}
+
+function renderSpecimen(kind) {
+  const spec = SPECIMENS[kind];
+  const root = $("specimen");
+  root.dataset.state = kind;
+  root.classList.remove("is-playing", "is-static");
+  specimenTimers.forEach(clearTimeout);
+  specimenTimers = [];
+  const floor = spec.floor || 0.25;
+  $("specimen-q").textContent = spec.question;
+  $("specimen-rail").innerHTML = spec.passages.map((p, i) => specimenPassage(p, i, floor)).join("");
+  const answer = $("specimen-answer");
+  if (kind === "answer") {
+    $("specimen-answer-kicker").textContent = "Sample answer";
+    answer.innerHTML = `<div class="prose"><p class="md-para">${spec.sentences
+      .map((s, i) => `<span data-enter style="--d:${900 + i * 380}">${escapeHtml(s.text)}<button type="button" class="cite" data-cite="1" data-ci="${s.quote}" aria-label="Source 1: highlight the sentence this came from">1</button></span>`)
+      .join(" ")}</p></div><p class="specimen__verdict" data-enter style="--d:1700"><span class="status-tag status-tag--ok">2 of 2 sentences matched to the passage</span></p>`;
+    const body = $("specimen-rail").querySelector("[data-source='1'] [data-passage-body]");
+    SAMPLE_REFUND.quotes.forEach((q, i) => wrapQuote(body, q, i));
+  } else {
+    $("specimen-answer-kicker").textContent = "Result";
+    answer.innerHTML = `<div class="refusal" data-enter style="--d:800">
+      <p class="refusal__kicker">No answer</p>
+      <p class="refusal__title">Your documents don’t say.</p>
+      <p class="refusal__reason">The closest passage scored ${spec.best.toFixed(2)}. An answer needs at least ${floor.toFixed(2)}, so nothing was sent to the model and nothing was made up.</p>
+      <div class="meter" style="--floor:${floor}"><span class="meter__track"><span class="meter__fill" data-meter="${spec.best}"></span><span class="meter__floor"></span></span><span class="meter__labels"><span>best ${spec.best.toFixed(2)}</span><span>needed ${floor.toFixed(2)}</span></span></div>
+    </div>`;
+  }
+}
+
+function playSpecimen() {
+  const root = $("specimen");
+  const meters = root.querySelectorAll("[data-meter]");
+  if (prefersReducedMotion()) {
+    root.classList.add("is-static");
+    meters.forEach((m) => m.style.setProperty("--v", m.dataset.meter));
+    const first = root.querySelector(".cite");
+    if (first) activateCitation(first, { scroll: false });
+    return;
+  }
+  root.classList.remove("is-playing");
+  meters.forEach((m) => m.style.setProperty("--v", "0"));
+  void root.offsetWidth;
+  root.classList.add("is-playing");
+  specimenTimers.push(setTimeout(() => meters.forEach((m) => m.style.setProperty("--v", m.dataset.meter)), 650));
+  const first = root.querySelector(".cite");
+  if (first) specimenTimers.push(setTimeout(() => activateCitation(first, { scroll: false }), 2000));
+}
+
+function initSpecimen() {
+  const root = $("specimen");
+  if (!root) return;
+  renderSpecimen("answer");
+  root.addEventListener("click", (e) => {
+    const opt = e.target.closest("[data-specimen]");
+    if (opt) {
+      root.querySelectorAll("[data-specimen]").forEach((b) => b.setAttribute("aria-pressed", String(b === opt)));
+      renderSpecimen(opt.dataset.specimen);
+      playSpecimen();
+      return;
+    }
+    const marker = e.target.closest(".cite");
+    if (marker) {
+      specimenTimers.forEach(clearTimeout);
+      activateCitation(marker);
+    }
+  });
+  $("specimen-replay").addEventListener("click", () => {
+    renderSpecimen(root.dataset.state);
+    playSpecimen();
+  });
+  if (typeof IntersectionObserver === "undefined") {
+    playSpecimen();
+    return;
+  }
+  const io = new IntersectionObserver((entries) => {
+    if (entries.some((en) => en.isIntersecting)) {
+      io.disconnect();
+      playSpecimen();
+    }
+  }, { threshold: 0.25 });
+  io.observe(root);
+}
+
+/* =====================================================================
+   EVALUATION
    ===================================================================== */
 function updateEvalRunButtonLabels() {
-  const selectEl = document.getElementById("ablation-config-select");
-  const runSelectedBtn = document.getElementById("run-selected-eval-btn");
-  if (!selectEl || !runSelectedBtn) return;
+  const selectEl = $("ablation-config-select");
   const shortName = ABLATION_SHORT_LABELS[selectEl.value] || selectEl.value;
-  runSelectedBtn.textContent = `Run selected (${shortName})`;
+  $("run-selected-eval-btn").textContent = `Run ${shortName}`;
 }
 
 function initEvalControls() {
-  const selectEl = document.getElementById("ablation-config-select");
+  const selectEl = $("ablation-config-select");
   selectEl.addEventListener("change", () => {
     updateEvalRunButtonLabels();
     if (currentEvalReport) renderEvalDashboard(currentEvalReport);
   });
   updateEvalRunButtonLabels();
+  $("eval-category-filter").addEventListener("change", () => currentEvalReport && renderQuestionsTable(currentEvalReport));
+  $("eval-search-filter").addEventListener("input", () => currentEvalReport && renderQuestionsTable(currentEvalReport));
+  $("run-selected-eval-btn").addEventListener("click", () => triggerEvaluationRun(selectEl.value));
+  $("run-eval-btn").addEventListener("click", () => triggerEvaluationRun(null));
 
-  document.getElementById("eval-category-filter").addEventListener("change", () => {
-    if (currentEvalReport) renderQuestionsTable(currentEvalReport);
-  });
-  document.getElementById("eval-search-filter").addEventListener("input", () => {
-    if (currentEvalReport) renderQuestionsTable(currentEvalReport);
-  });
-
-  // Run selected configuration only
-  document.getElementById("run-selected-eval-btn").addEventListener("click", async () => {
-    await triggerEvaluationRun(selectEl.value);
-  });
-
-  // Run all 4 configurations
-  document.getElementById("run-eval-btn").addEventListener("click", async () => {
-    await triggerEvaluationRun(null);
+  // Row actions in both question tables (no inline handlers).
+  $("eval-benchmark-view").addEventListener("click", (e) => {
+    const btn = e.target.closest("button[data-action]");
+    if (!btn) return;
+    if (btn.dataset.action === "try") tryQuestionInPlayground(btn.dataset.question || "");
+    else if (btn.dataset.action === "open-bank") openQuestionBankRow(btn.dataset.qid || "");
   });
 }
 
 async function triggerEvaluationRun(selectedConfig) {
-  const runAllBtn = document.getElementById("run-eval-btn");
-  const runSelBtn = document.getElementById("run-selected-eval-btn");
-  const evalLoading = document.getElementById("eval-loading");
-  const evalError = document.getElementById("eval-error");
-
+  const runAllBtn = $("run-eval-btn");
+  const runSelBtn = $("run-selected-eval-btn");
+  const evalLoading = $("eval-loading");
+  const evalError = $("eval-error");
   runAllBtn.disabled = true;
   runSelBtn.disabled = true;
-  evalError.classList.add("hidden");
-  evalLoading.classList.remove("hidden");
-
-  if (selectedConfig) {
-    runSelBtn.textContent = `Running ${ABLATION_SHORT_LABELS[selectedConfig] || selectedConfig}...`;
-  } else {
-    runAllBtn.textContent = "Running all 4...";
-  }
+  evalError.hidden = true;
+  evalLoading.hidden = false;
+  if (selectedConfig) runSelBtn.textContent = `Running ${ABLATION_SHORT_LABELS[selectedConfig] || selectedConfig}…`;
+  else runAllBtn.textContent = "Running all 4…";
 
   try {
-    const qSetEl = document.getElementById("eval-question-set-select");
-    const qDocEl = document.getElementById("eval-question-doc-select");
-    const question_set = qSetEl ? qSetEl.value : "golden_only";
-    const doc_id = question_set === "one_document" && qDocEl ? qDocEl.value : null;
+    const question_set = $("eval-question-set-select")?.value || "golden_only";
+    const doc_id = question_set === "one_document" ? $("eval-question-doc-select")?.value : null;
     const payload = { question_set };
     if (selectedConfig) payload.config = selectedConfig;
     if (doc_id) payload.doc_id = doc_id;
-
     const res = await fetch("/api/v1/eval/run", {
       method: "POST",
       headers: { "Content-Type": "application/json" },
       body: JSON.stringify(payload),
     });
     if (!res.ok) {
-      throw new Error(`Evaluation HTTP ${res.status}`);
+      const errJson = await res.json().catch(() => ({}));
+      throw new Error(errJson.detail || `HTTP ${res.status}`);
     }
     currentEvalReport = await res.json();
     renderEvalDashboard(currentEvalReport);
-    showToast(
-      selectedConfig
-        ? `Completed evaluation for ${ABLATION_LABELS[selectedConfig]}`
-        : `Completed evaluation across all 4 configurations`
-    );
+    showToast(selectedConfig ? `Finished the evaluation for ${ABLATION_LABELS[selectedConfig]}.` : "Finished the evaluation for all 4 setups.", "success");
   } catch (err) {
-    evalError.textContent = `Evaluation failed: ${err.message}`;
-    evalError.classList.remove("hidden");
+    evalError.innerHTML = `<p class="notice__title">The evaluation didn’t finish.</p><p class="notice__text">${escapeHtml(err.message)}. ${/401|403/.test(err.message) ? "Sign in as admin to run evaluations." : "Check the server log, then run it again."}</p>`;
+    evalError.hidden = false;
   } finally {
-    evalLoading.classList.add("hidden");
+    evalLoading.hidden = true;
     runAllBtn.disabled = false;
     runSelBtn.disabled = false;
     runAllBtn.textContent = "Run all 4";
@@ -1975,21 +1789,20 @@ async function triggerEvaluationRun(selectedConfig) {
 }
 
 async function loadEvalReport() {
-  const evalLoading = document.getElementById("eval-loading");
-  const evalError = document.getElementById("eval-error");
+  const evalLoading = $("eval-loading");
+  const evalError = $("eval-error");
   try {
-    evalLoading.classList.remove("hidden");
+    evalLoading.hidden = false;
     const res = await fetch("/api/v1/eval/report");
     if (!res.ok) throw new Error(`HTTP ${res.status}`);
     currentEvalReport = await res.json();
     renderEvalDashboard(currentEvalReport);
   } catch (err) {
-    if (evalError) {
-      evalError.textContent = `Failed to load evaluation report: ${err.message}`;
-      evalError.classList.remove("hidden");
-    }
+    evalError.innerHTML = `<div class="notice__row"><span class="notice__title">Couldn’t load the evaluation report (${escapeHtml(err.message)}).</span><button type="button" class="btn btn--ghost" data-retry>Try again</button></div><p class="notice__text">If no report exists yet, press “Run all 4” to create one.</p>`;
+    evalError.querySelector("[data-retry]").addEventListener("click", () => { evalError.hidden = true; loadEvalReport(); });
+    evalError.hidden = false;
   } finally {
-    if (evalLoading) evalLoading.classList.add("hidden");
+    evalLoading.hidden = true;
   }
 }
 
@@ -2005,83 +1818,87 @@ function evalReportWarning(report) {
   return "";
 }
 
-const fmtPct = (v) => (v == null ? "N/A" : `${(v * 100).toFixed(1)}%`);
-
 function renderAblationTable(runs, selectedKey) {
-  // Compute best values per column across all 4 ablation configs
   const availKeys = Object.keys(ABLATION_LABELS).filter((k) => runs[k]);
-  const metricKeysHigherBetter = [
-    "recall_at_1",
-    "recall_at_3",
-    "recall_at_5",
-    "mrr_at_5",
-    "ndcg_at_5",
-    "answer_accuracy",
-    "faithfulness",
-    "citation_recall",
-    "abstention_accuracy",
-  ];
+  const higherBetter = ["recall_at_1", "recall_at_3", "recall_at_5", "mrr_at_5", "ndcg_at_5", "answer_accuracy", "faithfulness", "citation_recall", "abstention_accuracy"];
   const bestVals = {};
-  metricKeysHigherBetter.forEach((mk) => {
-    bestVals[mk] = Math.max(...availKeys.map((k) => Number(runs[k].metrics[mk] ?? -1)));
-  });
+  higherBetter.forEach((mk) => { bestVals[mk] = Math.max(...availKeys.map((k) => Number(runs[k].metrics[mk] ?? -1))); });
   const getLat = (rm) => Number(rm.avg_retrieval_latency_ms ?? rm.avg_latency_ms ?? 9999);
   const bestLatency = Math.min(...availKeys.map((k) => getLat(runs[k].metrics)));
-
-  const fmtCell = (val, bestVal, text, lowerBetter = false) => {
-    const isBest = lowerBetter
-      ? Math.abs(val - bestVal) <= 0.02
-      : Math.abs(val - bestVal) <= 0.0005;
-    return `<td class="${isBest ? "best-metric-cell" : ""}">${text}</td>`;
+  const cell = (val, best, text, lowerBetter = false) => {
+    const isBest = val != null && (lowerBetter ? Math.abs(val - best) <= 0.02 : Math.abs(val - best) <= 0.0005);
+    return `<td class="${isBest ? "is-best" : ""}">${text}${isBest ? '<span class="sr-only"> (best)</span>' : ""}</td>`;
   };
-
-  document.getElementById("ablation-tbody").innerHTML = availKeys
+  $("ablation-tbody").innerHTML = availKeys
     .map((k) => {
       const rm = runs[k].metrics;
-      const isSelected = k === selectedKey;
       const lat = getLat(rm);
-      return `
-        <tr class="${isSelected ? "row-selected" : ""}">
-          <td class="sticky-col"><strong>${ABLATION_LABELS[k]}</strong></td>
-          ${fmtCell(rm.recall_at_1, bestVals.recall_at_1, `${(rm.recall_at_1 * 100).toFixed(1)}%`)}
-          ${fmtCell(rm.recall_at_3, bestVals.recall_at_3, `${(rm.recall_at_3 * 100).toFixed(1)}%`)}
-          ${fmtCell(rm.recall_at_5, bestVals.recall_at_5, `${(rm.recall_at_5 * 100).toFixed(1)}%`)}
-          ${fmtCell(rm.mrr_at_5, bestVals.mrr_at_5, rm.mrr_at_5.toFixed(3))}
-          ${fmtCell(rm.ndcg_at_5, bestVals.ndcg_at_5, rm.ndcg_at_5.toFixed(3))}
-          ${fmtCell(rm.answer_accuracy, bestVals.answer_accuracy, `${(rm.answer_accuracy * 100).toFixed(1)}%`)}
-          ${fmtCell(rm.faithfulness, bestVals.faithfulness, fmtPct(rm.faithfulness))}
-          ${fmtCell(rm.citation_recall, bestVals.citation_recall, `${(rm.citation_recall * 100).toFixed(1)}%`)}
-          ${fmtCell(rm.abstention_accuracy, bestVals.abstention_accuracy, `${(rm.abstention_accuracy * 100).toFixed(1)}%`)}
-          ${fmtCell(lat, bestLatency, `${lat.toFixed(2)} ms`, true)}
-        </tr>
-      `;
+      return `<tr class="${k === selectedKey ? "is-selected" : ""}">
+        <th scope="row" class="sticky-col">${ABLATION_LABELS[k]}${k === selectedKey ? '<span class="sr-only"> (selected)</span>' : ""}</th>
+        ${cell(rm.recall_at_1, bestVals.recall_at_1, pct(rm.recall_at_1))}
+        ${cell(rm.recall_at_3, bestVals.recall_at_3, pct(rm.recall_at_3))}
+        ${cell(rm.recall_at_5, bestVals.recall_at_5, pct(rm.recall_at_5))}
+        ${cell(rm.mrr_at_5, bestVals.mrr_at_5, rm.mrr_at_5.toFixed(3))}
+        ${cell(rm.ndcg_at_5, bestVals.ndcg_at_5, rm.ndcg_at_5.toFixed(3))}
+        ${cell(rm.answer_accuracy, bestVals.answer_accuracy, pct(rm.answer_accuracy))}
+        ${cell(rm.faithfulness, bestVals.faithfulness, fmtPct(rm.faithfulness))}
+        ${cell(rm.citation_recall, bestVals.citation_recall, pct(rm.citation_recall))}
+        ${cell(rm.abstention_accuracy, bestVals.abstention_accuracy, pct(rm.abstention_accuracy))}
+        ${cell(lat, bestLatency, fmtMs(lat, 1), true)}
+      </tr>`;
     })
     .join("");
 }
 
 /* Says so when the report has no results for the selected setup, instead of leaving another setup's scores up. */
 function renderMissingConfig(selectedKey) {
-  const noteEl = document.getElementById("eval-config-missing");
+  const noteEl = $("eval-config-missing");
   const name = ABLATION_LABELS[selectedKey] || selectedKey;
-  noteEl.textContent = `This report has no results for ${name}. Press "Run selected" to add them.`;
-  noteEl.classList.remove("hidden");
-  document.getElementById("eval-kpi-groups").classList.add("hidden");
-  ["type-cards", "category-cards", "failed-questions-tbody", "questions-tbody"].forEach((id) => {
-    document.getElementById(id).innerHTML = "";
-  });
-  document.getElementById("failed-questions-count").textContent = "0";
-  document.getElementById("failed-config-label").textContent = name;
+  noteEl.textContent = `This report has no results for ${name}. Press “Run ${ABLATION_SHORT_LABELS[selectedKey] || name}” to add them.`;
+  noteEl.hidden = false;
+  $("eval-kpi-groups").hidden = true;
+  ["type-cards", "category-cards", "failed-questions-tbody", "questions-tbody"].forEach((id) => { $(id).innerHTML = ""; });
+  $("failed-questions-count").textContent = "0";
+  $("failed-config-label").textContent = name;
+  $("questions-count-note").textContent = "";
+}
+
+/* Counts behind each headline percentage, from the per-question results in the report. */
+function countsFor(run) {
+  const qs = run.questions || [];
+  const answerable = qs.filter((q) => !q.should_abstain);
+  const traps = qs.filter((q) => q.should_abstain);
+  const answered = qs.filter((q) => !q.abstained);
+  const full = (arr, key) => arr.filter((q) => Number(q[key]) >= 0.9999).length;
+  return {
+    has: qs.length > 0,
+    total: qs.length,
+    answerable: answerable.length,
+    traps: traps.length,
+    answered: answered.length,
+    recall5: full(answerable, "recall_at_5"),
+    mrrFirst: full(answerable, "mrr_at_5"),
+    correct: full(qs, "answer_accuracy"),
+    citedAll: full(answerable.filter((q) => !q.abstained), "citation_recall"),
+    answerableAnswered: answerable.filter((q) => !q.abstained).length,
+    trapsRefused: traps.filter((q) => q.abstained).length,
+    wrongRefusals: answerable.filter((q) => q.abstained).length,
+  };
+}
+
+function kpi(name, value, count, note) {
+  return `<div class="kpi"><dt class="kpi__name">${name}</dt><dd class="kpi__value">${value}</dd>${count ? `<dd class="kpi__count">${count}</dd>` : ""}${note ? `<dd class="kpi__note">${note}</dd>` : ""}</div>`;
 }
 
 function renderEvalDashboard(report) {
-  const warningEl = document.getElementById("eval-report-warning");
+  const warningEl = $("eval-report-warning");
   if (warningEl) {
     const warning = evalReportWarning(report);
     warningEl.querySelector("span").textContent = warning;
-    warningEl.classList.toggle("hidden", !warning);
+    warningEl.hidden = !warning;
   }
 
-  const selectedKey = document.getElementById("ablation-config-select").value;
+  const selectedKey = $("ablation-config-select").value;
   const runs = report.ablation_runs || {};
   const activeRun = runs[selectedKey];
   renderAblationTable(runs, selectedKey);
@@ -2089,180 +1906,102 @@ function renderEvalDashboard(report) {
     renderMissingConfig(selectedKey);
     return;
   }
-  document.getElementById("eval-config-missing").classList.add("hidden");
-  document.getElementById("eval-kpi-groups").classList.remove("hidden");
+  $("eval-config-missing").hidden = true;
+  $("eval-kpi-groups").hidden = false;
 
-  const totalQs = activeRun.total_questions || report.dataset_size || 60;
-  const ansQs = activeRun.answerable_questions || 50;
-  const trapQs = activeRun.unanswerable_questions || 10;
-
-  const subEl = document.getElementById("eval-subtitle-text");
-  if (subEl) {
-    subEl.textContent = `Benchmark retrieval and answer accuracy across ${totalQs} test questions (${ansQs} answerable, ${trapQs} unanswerable traps) and 4 ablation configurations.`;
-  }
+  const c = countsFor(activeRun);
+  const totalQs = activeRun.total_questions || report.dataset_size || c.total;
+  const ansQs = activeRun.answerable_questions ?? c.answerable;
+  const trapQs = activeRun.unanswerable_questions ?? c.traps;
+  $("eval-subtitle-text").textContent = `${totalQs} test questions: ${ansQs} with an answer in the documents and ${trapQs} without one. Four retrieval setups are compared.`;
 
   const m = activeRun.metrics;
+  const of = (x, n) => `${x} of ${n}`;
+  $("eval-retrieval-kpis").innerHTML = [
+    kpi("Recall@5", pct(m.recall_at_5), c.has ? `${of(c.recall5, c.answerable)} questions` : `${ansQs} questions`, "had every gold passage in the top 5"),
+    kpi("MRR@5", m.mrr_at_5.toFixed(3), c.has ? `${of(c.mrrFirst, c.answerable)} questions` : "", "had a gold passage ranked first"),
+    kpi("nDCG@5", m.ndcg_at_5.toFixed(3), `${ansQs} questions`, "ranking quality, 1.0 is perfect"),
+  ].join("");
+  const wrong = activeRun.wrong_refusals ?? (c.has ? c.wrongRefusals : null);
+  $("eval-answer-kpis").innerHTML = [
+    kpi("Answer accuracy", pct(m.answer_accuracy), c.has ? `${of(c.correct, c.total)} questions` : `${totalQs} questions`, "covered every key fact (average shown)"),
+    kpi("Faithfulness", fmtPct(m.faithfulness), `${activeRun.answered_questions ?? c.answered} answers`, "word overlap with the cited passages"),
+    kpi("Citation recall", pct(m.citation_recall), c.has ? `${of(c.citedAll, c.answerableAnswered)} answers` : "", "cited every gold passage"),
+    kpi("Abstention", pct(m.abstention_accuracy), c.has ? `${of(c.trapsRefused, c.traps)} refused` : `${trapQs} questions`, wrong != null ? `of the questions with no answer; ${wrong} of ${ansQs} answerable were wrongly refused` : "of the questions with no answer"),
+  ].join("");
 
-  // Group 1: Retrieval (Recall@5, MRR@5, nDCG@5) — 3 cards, no orphan
-  document.getElementById("eval-retrieval-kpis").innerHTML = `
-    <div class="kpi-box">
-      <div class="kpi-label">Recall@5</div>
-      <div class="kpi-val">${(m.recall_at_5 * 100).toFixed(1)}%</div>
-      <div class="kpi-sub">${ansQs} answerable questions</div>
-    </div>
-    <div class="kpi-box">
-      <div class="kpi-label">MRR@5</div>
-      <div class="kpi-val">${m.mrr_at_5.toFixed(3)}</div>
-      <div class="kpi-sub">Mean Reciprocal Rank</div>
-    </div>
-    <div class="kpi-box">
-      <div class="kpi-label">nDCG@5</div>
-      <div class="kpi-val">${m.ndcg_at_5.toFixed(3)}</div>
-      <div class="kpi-sub">Rank quality discount</div>
-    </div>
-  `;
+  const badgeEl = $("eval-dataset-badge");
+  const qSetLabel = { golden_only: "golden only", golden_and_synthetic: "golden + synthetic", synthetic_only: "synthetic only", one_document: "one document" }[report.question_set] || report.question_set || "golden only";
+  const totalQ = report.dataset_size || (activeRun.questions || []).length;
+  const synCount = report.synthetic_count || 0;
+  badgeEl.innerHTML = `<span>${totalQ} approved questions, ${escapeHtml(qSetLabel)}</span>${synCount > 0 ? `<span class="tag">${synCount} synthetic</span>` : `<span class="tag tag--golden">Golden only</span>`}`;
 
-  // Group 2: Answer quality (Accuracy, Faithfulness, Citation recall, Abstention) — 4 cards, no orphan
-  document.getElementById("eval-answer-kpis").innerHTML = `
-    <div class="kpi-box">
-      <div class="kpi-label">Accuracy</div>
-      <div class="kpi-val">${(m.answer_accuracy * 100).toFixed(1)}%</div>
-      <div class="kpi-sub">Key-fact coverage (${totalQs} QA)</div>
-    </div>
-    <div class="kpi-box">
-      <div class="kpi-label">Faithfulness</div>
-      <div class="kpi-val">${fmtPct(m.faithfulness)}</div>
-      <div class="kpi-sub">Word overlap with cited chunks${activeRun.answered_questions != null ? ` (${activeRun.answered_questions} answered)` : ""}</div>
-    </div>
-    <div class="kpi-box">
-      <div class="kpi-label">Citation recall</div>
-      <div class="kpi-val">${(m.citation_recall * 100).toFixed(1)}%</div>
-      <div class="kpi-sub">Ground-truth chunks cited</div>
-    </div>
-    <div class="kpi-box">
-      <div class="kpi-label">Abstention</div>
-      <div class="kpi-val">${(m.abstention_accuracy * 100).toFixed(1)}%</div>
-      <div class="kpi-sub">${trapQs} unanswerable trap queries${activeRun.wrong_refusals != null ? `; ${activeRun.wrong_refusals} of ${ansQs} answerable wrongly refused` : ""}</div>
-    </div>
-  `;
-
-  const badgeEl = document.getElementById("eval-dataset-badge");
-  if (badgeEl) {
-    const qSetLabel = report.question_set || "golden_only";
-    const totalQ = report.dataset_size || (activeRun.questions || []).length;
-    const synCount = report.synthetic_count || 0;
-    const synTag = synCount > 0 ? `<span class="badge badge-synthetic">Includes ${synCount} synthetic</span>` : `<span class="badge badge-golden">Golden only</span>`;
-    badgeEl.innerHTML = `<span>Used <strong>${totalQ}</strong> approved questions (${escapeHtml(qSetLabel)})</span> ${synTag}`;
-  }
-
-  const typeGrid = document.getElementById("type-cards");
-  if (typeGrid) {
-    typeGrid.innerHTML = Object.entries(activeRun.by_type || {})
-      .map(([qt, stats]) => {
-        const r5 = stats.recall_at_5 != null ? `${(stats.recall_at_5 * 100).toFixed(1)}%` : "N/A (Trap)";
-        return `
-          <div class="kpi-box">
-            <div class="kpi-label">${escapeHtml(qt)} (${stats.count} Qs)</div>
-            <div class="kpi-val">${(stats.answer_accuracy * 100).toFixed(1)}%</div>
-            <div class="kpi-sub">Answer Acc &bull; Recall@5: ${r5}</div>
-          </div>
-        `;
+  const breakdown = (entries, groupKey, label) => {
+    const qs = activeRun.questions || [];
+    const rows = entries
+      .map(([key, stats]) => {
+        const group = qs.filter((q) => q[groupKey] === key);
+        const correct = group.filter((q) => Number(q.answer_accuracy) >= 0.9999).length;
+        const r5 = stats.recall_at_5 != null ? pct(stats.recall_at_5) : "—";
+        return `<tr><th scope="row">${escapeHtml(key.replace(/_/g, " "))}</th><td>${stats.count}</td><td>${pct(stats.answer_accuracy)}${group.length ? ` <span class="num__count">${correct}/${group.length}</span>` : ""}</td><td>${r5}</td></tr>`;
       })
       .join("");
-  }
-
-  const catGrid = document.getElementById("category-cards");
-  catGrid.innerHTML = Object.entries(activeRun.by_category || {})
-    .map(([cat, stats]) => {
-      const r5 =
-        stats.recall_at_5 != null ? `${(stats.recall_at_5 * 100).toFixed(1)}%` : "N/A (Trap)";
-      return `
-        <div class="kpi-box">
-          <div class="kpi-label">${escapeHtml(cat)} (${stats.count} Qs)</div>
-          <div class="kpi-val">${(stats.answer_accuracy * 100).toFixed(1)}%</div>
-          <div class="kpi-sub">Answer Acc &bull; Recall@5: ${r5}</div>
-        </div>
-      `;
-    })
-    .join("");
+    return `<div class="table-wrap"><table class="data-table"><thead><tr><th scope="col">${label}</th><th scope="col">Questions</th><th scope="col">Answer acc. <span class="sr-only">and fully correct count</span></th><th scope="col">Recall@5</th></tr></thead><tbody>${rows}</tbody></table></div>`;
+  };
+  $("type-cards").innerHTML = breakdown(Object.entries(activeRun.by_type || {}), "type", "Type");
+  $("category-cards").innerHTML = breakdown(Object.entries(activeRun.by_category || {}), "category", "Category");
 
   renderFailedQuestionsSection(activeRun, selectedKey);
   renderQuestionsTable(report);
 }
 
+function actionButtons(q) {
+  return `<div class="cell-actions">
+    <button type="button" class="btn btn--ghost" data-action="try" data-question="${escapeHtml(q.question)}">Ask it</button>
+    <button type="button" class="btn btn--ghost" data-action="open-bank" data-qid="${escapeHtml(q.id)}">Open in bank</button>
+  </div>`;
+}
+
 function renderFailedQuestionsSection(activeRun, selectedKey) {
-  const tbody = document.getElementById("failed-questions-tbody");
-  const countBadge = document.getElementById("failed-questions-count");
-  const cfgLabel = document.getElementById("failed-config-label");
-  if (!tbody) return;
-
+  const tbody = $("failed-questions-tbody");
   const configName = ABLATION_LABELS[selectedKey] || selectedKey;
-  if (cfgLabel) cfgLabel.textContent = configName;
-
-  const questions = activeRun.questions || [];
-  const failed = questions.filter((q) => {
-    if (q.should_abstain) {
-      return !q.abstained || q.answer_accuracy < 1.0;
-    }
-    return q.recall_at_5 < 1.0 || q.answer_accuracy < 1.0;
-  });
-
-  if (countBadge) countBadge.textContent = String(failed.length);
-
+  $("failed-config-label").textContent = configName;
+  const failed = (activeRun.questions || []).filter((q) => (q.should_abstain ? !q.abstained || q.answer_accuracy < 1.0 : q.recall_at_5 < 1.0 || q.answer_accuracy < 1.0));
+  $("failed-questions-count").textContent = `${failed.length} of ${(activeRun.questions || []).length}`;
   if (failed.length === 0) {
-    tbody.innerHTML = `
-      <tr>
-        <td colspan="6" class="empty-table-cell">All questions passed for ${escapeHtml(configName)}.</td>
-      </tr>
-    `;
+    tbody.innerHTML = `<tr><td colspan="6" class="empty-row">Every question passed for ${escapeHtml(configName)}.</td></tr>`;
     return;
   }
-
   tbody.innerHTML = failed
     .map((q) => {
-      const expectedDesc = q.should_abstain
-        ? "Should abstain (unanswerable trap)"
+      const expected = q.should_abstain
+        ? "Should refuse (no answer in the documents)"
         : q.expected_answer
-        ? `${q.expected_answer} (Key facts: ${(q.key_facts || []).join(", ")})`
-        : `Chunks: ${(q.expected_chunk_ids || []).join(", ")} | Facts: ${(q.key_facts || []).join(", ")}`;
-
-      const gotDesc = q.abstained
-        ? `Abstained (${(q.answer_accuracy * 100).toFixed(0)}% acc)`
-        : `${q.answer || "—"} (${(q.answer_accuracy * 100).toFixed(0)}% fact match, Recall@5 ${(q.recall_at_5 * 100).toFixed(0)}%)`;
-
-      return `
-        <tr>
-          <td><strong>${escapeHtml(q.id)}</strong></td>
-          <td>${escapeHtml(q.question)}</td>
-          <td><div class="failed-cell-text">${escapeHtml(expectedDesc)}</div></td>
-          <td><div class="failed-cell-text">${escapeHtml(gotDesc)}</div></td>
-          <td><span class="badge-cat">${escapeHtml(ABLATION_SHORT_LABELS[selectedKey] || selectedKey)}</span></td>
-          <td>
-            <button type="button" class="secondary-btn btn-xs" onclick="tryQuestionInPlayground(${JSON.stringify(q.question).replace(/"/g, "&quot;")})">
-              Test Live
-            </button>
-            <button type="button" class="secondary-btn btn-xs" onclick="openQuestionBankRow(${JSON.stringify(q.id).replace(/"/g, "&quot;")})">
-              Question bank
-            </button>
-          </td>
-        </tr>
-      `;
+        ? `${q.expected_answer} (key facts: ${(q.key_facts || []).join(", ")})`
+        : `Passages: ${(q.expected_chunk_ids || []).join(", ")} | Facts: ${(q.key_facts || []).join(", ")}`;
+      const got = q.abstained
+        ? `Refused (${(q.answer_accuracy * 100).toFixed(0)}% accuracy)`
+        : `${q.answer || "—"} (${(q.answer_accuracy * 100).toFixed(0)}% of facts, Recall@5 ${(q.recall_at_5 * 100).toFixed(0)}%)`;
+      return `<tr>
+        <td data-label="ID"><strong class="mono">${escapeHtml(q.id)}</strong></td>
+        <td data-label="Question">${escapeHtml(q.question)}</td>
+        <td data-label="Expected"><div class="cell-clip">${escapeHtml(expected)}</div></td>
+        <td data-label="Got"><div class="cell-clip">${escapeHtml(got)}</div></td>
+        <td data-label="Setup"><span class="tag">${escapeHtml(ABLATION_SHORT_LABELS[selectedKey] || selectedKey)}</span></td>
+        <td>${actionButtons(q)}</td>
+      </tr>`;
     })
     .join("");
 }
 
 function renderQuestionsTable(report) {
-  const selectedKey = document.getElementById("ablation-config-select").value;
+  const selectedKey = $("ablation-config-select").value;
   const activeRun = (report.ablation_runs || {})[selectedKey];
   if (!activeRun) return;
-
-  const catFilter = document.getElementById("eval-category-filter").value;
-  const textFilter = document
-    .getElementById("eval-search-filter")
-    .value.trim()
-    .toLowerCase();
-
-  const filtered = (activeRun.questions || []).filter((q) => {
+  const catFilter = $("eval-category-filter").value;
+  const textFilter = $("eval-search-filter").value.trim().toLowerCase();
+  const all = activeRun.questions || [];
+  const filtered = all.filter((q) => {
     if (catFilter !== "all" && q.category !== catFilter) return false;
     if (textFilter) {
       const hay = `${q.id} ${q.question} ${(q.expected_chunk_ids || []).join(" ")}`.toLowerCase();
@@ -2270,48 +2009,41 @@ function renderQuestionsTable(report) {
     }
     return true;
   });
-
-  document.getElementById("questions-tbody").innerHTML = filtered
+  $("questions-count-note").textContent = `Showing ${filtered.length} of ${all.length} questions.`;
+  if (!filtered.length) {
+    $("questions-tbody").innerHTML = `<tr><td colspan="9" class="empty-row">No questions match. Clear the search or pick “All categories”.</td></tr>`;
+    return;
+  }
+  $("questions-tbody").innerHTML = filtered
     .map((q) => {
-      const expStr = q.expected_chunk_ids.length
-        ? q.expected_chunk_ids.map((id) => `<code>${escapeHtml(id)}</code>`).join("<br/>")
-        : `<span class="muted-text">None (Should Abstain)</span>`;
-      const topRet = q.retrieved_chunk_ids[0]
-        ? `<code>${escapeHtml(q.retrieved_chunk_ids[0])}</code>`
-        : "—";
-      return `
-        <tr>
-          <td><strong>${escapeHtml(q.id)}</strong></td>
-          <td><span class="badge-cat">${escapeHtml(q.category)}</span></td>
-          <td>${escapeHtml(q.question)}</td>
-          <td>${expStr}</td>
-          <td>${topRet}</td>
-          <td>${q.should_abstain ? "—" : `${(q.recall_at_5 * 100).toFixed(0)}%`}</td>
-          <td>${q.should_abstain ? "—" : q.mrr_at_5.toFixed(2)}</td>
-          <td><strong>${(q.answer_accuracy * 100).toFixed(0)}%</strong></td>
-          <td>
-            <button type="button" class="secondary-btn btn-xs" onclick="tryQuestionInPlayground(${JSON.stringify(q.question).replace(/"/g, "&quot;")})">
-              Test Live
-            </button>
-            <button type="button" class="secondary-btn btn-xs" onclick="openQuestionBankRow(${JSON.stringify(q.id).replace(/"/g, "&quot;")})">
-              Question bank
-            </button>
-          </td>
-        </tr>
-      `;
+      const exp = (q.expected_chunk_ids || []).length
+        ? q.expected_chunk_ids.map((id) => `<code>${escapeHtml(id)}</code>`).join("<br>")
+        : `<span class="num__count">None (should refuse)</span>`;
+      const top = (q.retrieved_chunk_ids || [])[0] ? `<code>${escapeHtml(q.retrieved_chunk_ids[0])}</code>` : "—";
+      return `<tr>
+        <td data-label="ID"><strong class="mono">${escapeHtml(q.id)}</strong></td>
+        <td data-label="Category"><span class="tag">${escapeHtml(q.category)}</span></td>
+        <td data-label="Question">${escapeHtml(q.question)}</td>
+        <td data-label="Gold passages">${exp}</td>
+        <td data-label="Top retrieved">${top}</td>
+        <td data-label="Recall@5" class="num">${q.should_abstain ? "—" : `${(q.recall_at_5 * 100).toFixed(0)}%`}</td>
+        <td data-label="MRR@5" class="num">${q.should_abstain ? "—" : q.mrr_at_5.toFixed(2)}</td>
+        <td data-label="Answer acc." class="num"><strong>${(q.answer_accuracy * 100).toFixed(0)}%</strong></td>
+        <td>${actionButtons(q)}</td>
+      </tr>`;
     })
     .join("");
 }
 
 window.tryQuestionInPlayground = function (questionText) {
   switchToTab("tab-playground");
-  const qInput = document.getElementById("question-input");
-  qInput.value = questionText;
+  $("question-input").value = questionText;
   runAskQuery();
 };
+const tryQuestionInPlayground = window.tryQuestionInPlayground;
 
 /* =====================================================================
-   TAB 3: CORPUS & DOCUMENT INGESTION (A.5)
+   DOCUMENTS
    ===================================================================== */
 const SANDBOX_SAMPLE_DOC = {
   title: "Willow Creek Community Garden Handbook",
@@ -2340,111 +2072,94 @@ function handleDocumentCardClick(e) {
   const action = btn.dataset.action;
   const docId = btn.dataset.docId || "";
   const docTitle = btn.dataset.docTitle || docId;
-  if (action === "view-chunks") {
-    window.openDocumentChunksModal(docId, docTitle);
-  } else if (action === "gen-questions") {
-    window.startDocQuestionGeneration(docId, btn);
-  } else if (action === "delete-doc") {
-    window.promptDeleteDocument(docId, docTitle);
-  }
+  if (action === "view-chunks") window.openDocumentChunksModal(docId, docTitle, btn);
+  else if (action === "gen-questions") window.startDocQuestionGeneration(docId, btn);
+  else if (action === "delete-doc") window.promptDeleteDocument(docId, docTitle, btn);
 }
 
 function initCorpusControls() {
-  document.getElementById("refresh-docs-btn").addEventListener("click", loadDocuments);
-  document.getElementById("documents-list")?.addEventListener("click", handleDocumentCardClick);
-  document.getElementById("sandbox-documents-list")?.addEventListener("click", handleDocumentCardClick);
+  $("refresh-docs-btn").addEventListener("click", async () => {
+    await loadDocuments();
+    showToast("Document list refreshed.");
+  });
+  $("documents-list").addEventListener("click", handleDocumentCardClick);
+  $("sandbox-documents-list").addEventListener("click", handleDocumentCardClick);
 
-  document.getElementById("load-sample-doc-btn")?.addEventListener("click", () => {
+  $("load-sample-doc-btn").addEventListener("click", () => {
     lastUploadedFilename = SANDBOX_SAMPLE_DOC.filename;
-    const titleEl = document.getElementById("ingest-title");
-    const contentEl = document.getElementById("ingest-content");
-    const statusEl = document.getElementById("uploaded-file-status");
-    if (titleEl) titleEl.value = SANDBOX_SAMPLE_DOC.title;
-    if (contentEl) contentEl.value = SANDBOX_SAMPLE_DOC.content;
-    if (statusEl) statusEl.textContent = `Loaded sample "${SANDBOX_SAMPLE_DOC.filename}" — click "Index document" below.`;
+    $("ingest-title").value = SANDBOX_SAMPLE_DOC.title;
+    $("ingest-content").value = SANDBOX_SAMPLE_DOC.content;
+    $("uploaded-file-status").textContent = `Loaded the sample “${SANDBOX_SAMPLE_DOC.filename}”. Press “Index document” to add it.`;
   });
 
-  document.getElementById("ask-sandbox-btn")?.addEventListener("click", () => {
-    const scopeSel = document.getElementById("ask-scope-mode");
-    if (scopeSel) scopeSel.value = "mine";
+  $("ask-sandbox-btn").addEventListener("click", () => {
+    $("ask-scope-mode").value = "mine";
     switchToTab("tab-playground");
-    document.getElementById("question-input")?.focus();
+    setTimeout(() => $("question-input").focus(), 0);
   });
 
-  const searchInput = document.getElementById("doc-search-input");
-  if (searchInput) {
-    searchInput.addEventListener("input", () => {
-      renderDocumentsList();
-    });
-  }
+  $("doc-search-input").addEventListener("input", renderDocumentsList);
 
-  const fileInput = document.getElementById("file-upload-input");
-  if (fileInput) {
-    fileInput.addEventListener("change", (e) => {
-      const file = e.target.files && e.target.files[0];
-      if (!file) return;
-      lastUploadedFilename = file.name;
-      const reader = new FileReader();
-      reader.onload = () => {
-        const contentText = String(reader.result || "");
-        const baseName = file.name.replace(/\.[^.]+$/, "");
-        const cleanSlug =
-          "doc_" +
-          baseName
-            .toLowerCase()
-            .replace(/[^a-z0-9]+/g, "_")
-            .replace(/^_+|_+$/g, "");
-        const idEl = document.getElementById("ingest-id");
-        const sourceEl = document.getElementById("ingest-source");
-        if (!idEl.value.trim()) idEl.value = cleanSlug;
-        if (!sourceEl.value.trim()) sourceEl.value = `upload/${file.name}`;
-        document.getElementById("ingest-content").value = contentText;
-        const statusEl = document.getElementById("uploaded-file-status");
-        if (statusEl) {
-          statusEl.textContent = `Loaded "${file.name}" (${file.size} bytes) — click "Index document" below.`;
-        }
-      };
-      reader.readAsText(file);
-    });
-  }
+  const dropzone = $("file-dropzone");
+  ["dragenter", "dragover"].forEach((t) => dropzone.addEventListener(t, () => dropzone.classList.add("is-over")));
+  ["dragleave", "drop"].forEach((t) => dropzone.addEventListener(t, () => dropzone.classList.remove("is-over")));
 
-  document.getElementById("ingest-form").addEventListener("submit", async (e) => {
+  $("file-upload-input").addEventListener("change", (e) => {
+    const file = e.target.files && e.target.files[0];
+    if (!file) return;
+    lastUploadedFilename = file.name;
+    const reader = new FileReader();
+    reader.onload = () => {
+      const baseName = file.name.replace(/\.[^.]+$/, "");
+      const cleanSlug = "doc_" + baseName.toLowerCase().replace(/[^a-z0-9]+/g, "_").replace(/^_+|_+$/g, "");
+      if (!$("ingest-id").value.trim()) $("ingest-id").value = cleanSlug;
+      if (!$("ingest-source").value.trim()) $("ingest-source").value = `upload/${file.name}`;
+      $("ingest-content").value = String(reader.result || "");
+      $("uploaded-file-status").textContent = `Loaded “${file.name}” (${fmtInt.format(file.size)} bytes). Press “Index document” to add it.`;
+    };
+    reader.onerror = () => {
+      $("uploaded-file-status").textContent = `Couldn’t read “${file.name}”. Try another .md or .txt file.`;
+    };
+    reader.readAsText(file);
+  });
+
+  $("ingest-form").addEventListener("submit", async (e) => {
     e.preventDefault();
-    const btn = document.getElementById("ingest-submit-btn");
-    const feedback = document.getElementById("ingest-feedback");
-    const progBox = document.getElementById("ingest-progress-box");
-    const progFill = document.getElementById("ingest-progress-fill");
-    const progLabel = document.getElementById("ingest-progress-label");
+    const btn = $("ingest-submit-btn");
+    const feedback = $("ingest-feedback");
+    const progBox = $("ingest-progress-box");
+    const progFill = $("ingest-progress-fill");
+    const progLabel = $("ingest-progress-label");
+    const content = $("ingest-content").value;
+    if (!content.trim()) {
+      feedback.className = "ingest-feedback is-error";
+      feedback.textContent = "Add some content first: choose a file, paste text, or load the sample.";
+      feedback.hidden = false;
+      $("ingest-content").focus();
+      return;
+    }
 
     btn.disabled = true;
-    btn.textContent = "Indexing...";
-    feedback.classList.add("hidden");
-    progBox.classList.remove("hidden");
-    progFill.style.width = "35%";
-    progLabel.textContent = "Chunking & computing 768-d embeddings...";
+    btn.textContent = "Indexing…";
+    feedback.hidden = true;
+    progBox.hidden = false;
+    progFill.style.setProperty("--p", "0.35");
+    progLabel.textContent = "Splitting into passages and computing embeddings…";
 
-    const rawId = document.getElementById("ingest-id").value.trim();
-    const rawTitle = document.getElementById("ingest-title").value.trim();
-    const rawSource = document.getElementById("ingest-source").value.trim();
-
+    const rawId = $("ingest-id").value.trim();
+    const rawTitle = $("ingest-title").value.trim();
+    const rawSource = $("ingest-source").value.trim();
     const doc = {
       id: rawId,
       document_id: rawId,
       title: rawTitle,
       source: rawSource,
-      content: document.getElementById("ingest-content").value,
-      metadata: {
-        ingested_via: "web_ui",
-        filename: lastUploadedFilename || rawSource || "uploaded.md",
-      },
+      content,
+      metadata: { ingested_via: "web_ui", filename: lastUploadedFilename || rawSource || "uploaded.md" },
     };
 
     try {
-      setTimeout(() => {
-        progFill.style.width = "75%";
-        progLabel.textContent = "Upserting into hybrid index...";
-      }, 120);
-
+      setTimeout(() => { progFill.style.setProperty("--p", "0.75"); progLabel.textContent = "Adding to the search index…"; }, 120);
       const res = await fetch("/api/v1/ingest", {
         method: "POST",
         headers: { "Content-Type": "application/json" },
@@ -2455,57 +2170,35 @@ function initCorpusControls() {
         throw new Error(errData.detail || `HTTP ${res.status}`);
       }
       const data = await res.json();
-      progFill.style.width = "100%";
-      progLabel.textContent = `Indexed ${data.chunks_created} chunks.`;
+      progFill.style.setProperty("--p", "1");
+      progLabel.textContent = `Indexed ${data.chunks_created} passages.`;
+      feedback.className = "ingest-feedback is-success";
+      feedback.textContent = `Indexed ${data.documents_ingested} document as ${data.chunks_created} passages: ${data.document_ids.join(", ")}`;
+      feedback.hidden = false;
+      showToast(`Indexed the document (${data.chunks_created} passages).`, "success");
 
-      feedback.classList.remove("is-error", "is-success");
-      feedback.classList.add("is-success");
-      feedback.textContent = `Indexed ${data.documents_ingested} document (${data.chunks_created} chunks created): ${data.document_ids.join(", ")}`;
-      feedback.classList.remove("hidden");
-      showToast(`Indexed document (${data.chunks_created} chunks created)`, "success");
-
-      const postBox = document.getElementById("sandbox-post-ingest");
-      const sugBox = document.getElementById("sandbox-suggestions-box");
-      if (postBox) postBox.classList.remove("hidden");
-      if (sugBox) {
-        const sugs = Array.isArray(data.suggested_questions) ? data.suggested_questions : [];
-        if (sugs.length > 0) {
-          sugBox.innerHTML = sugs
-            .map(
-              (q) =>
-                `<button type="button" class="secondary-btn btn-xs sandbox-sug-btn" data-question="${escapeHtml(q)}">${escapeHtml(q)}</button>`
-            )
-            .join("");
-          sugBox.querySelectorAll(".sandbox-sug-btn").forEach((sBtn) => {
-            sBtn.addEventListener("click", () => {
-              const scopeSel = document.getElementById("ask-scope-mode");
-              if (scopeSel) scopeSel.value = "mine";
-              const qInput = document.getElementById("question-input");
-              if (qInput) qInput.value = sBtn.dataset.question || "";
-              switchToTab("tab-playground");
-              document.getElementById("ask-form")?.dispatchEvent(new Event("submit", { cancelable: true, bubbles: true }));
-            });
-          });
-          sugBox.classList.remove("hidden");
-        } else {
-          sugBox.innerHTML = "";
-          sugBox.classList.add("hidden");
-        }
-      }
-
+      $("sandbox-post-ingest").hidden = false;
+      const sugBox = $("sandbox-suggestions-box");
+      const sugs = Array.isArray(data.suggested_questions) ? data.suggested_questions : [];
+      sugBox.innerHTML = sugs.map((q) => `<button type="button" class="btn btn--ghost sandbox-sug-btn" data-question="${escapeHtml(q)}">${escapeHtml(q)}</button>`).join("");
+      sugBox.hidden = sugs.length === 0;
+      sugBox.querySelectorAll(".sandbox-sug-btn").forEach((sBtn) => {
+        sBtn.addEventListener("click", () => {
+          $("ask-scope-mode").value = "mine";
+          $("question-input").value = sBtn.dataset.question || "";
+          switchToTab("tab-playground");
+          runAskQuery();
+        });
+      });
       await loadDocuments();
       await fetchHealth();
     } catch (err) {
-      feedback.classList.remove("is-error", "is-success");
-      feedback.classList.add("is-error");
-      feedback.textContent = `⚠ Error: ${err.message}`;
-      feedback.classList.remove("hidden");
+      feedback.className = "ingest-feedback is-error";
+      feedback.textContent = `Couldn’t index the document: ${err.message}. ${/401|403/.test(err.message) ? "Sign in as admin, or check the sandbox limits." : "Check the limits above and try again."}`;
+      feedback.hidden = false;
       showToast(`Upload failed: ${err.message}`, "error");
     } finally {
-      setTimeout(() => {
-        progBox.classList.add("hidden");
-        progFill.style.width = "0%";
-      }, 600);
+      setTimeout(() => { progBox.hidden = true; progFill.style.setProperty("--p", "0"); }, 600);
       btn.disabled = false;
       btn.textContent = "Index document";
     }
@@ -2513,38 +2206,32 @@ function initCorpusControls() {
 }
 
 async function loadDocuments() {
-  const loadingEl = document.getElementById("docs-loading");
-  const errorEl = document.getElementById("docs-error");
+  const loadingEl = $("docs-loading");
+  const errorEl = $("docs-error");
   try {
-    if (loadingEl) loadingEl.classList.remove("hidden");
-    if (errorEl) errorEl.classList.add("hidden");
+    loadingEl.hidden = false;
+    errorEl.hidden = true;
     const res = await fetch("/api/v1/documents");
     if (!res.ok) throw new Error(`HTTP ${res.status}`);
     indexedDocuments = await res.json();
     updateCorpusSummaryLine();
     renderDocumentsList();
     renderDocScopeMenu();
+    populateQuestionBankDocFilters();
   } catch (err) {
-    if (errorEl) {
-      errorEl.textContent = `Failed to load documents: ${err.message}`;
-      errorEl.classList.remove("hidden");
-    }
+    errorEl.innerHTML = `<div class="notice__row"><span class="notice__title">Couldn’t load the documents (${escapeHtml(err.message)}).</span><button type="button" class="btn btn--ghost" data-retry>Try again</button></div>`;
+    errorEl.querySelector("[data-retry]").addEventListener("click", loadDocuments);
+    errorEl.hidden = false;
+    $("corpus-summary-line").textContent = "Document list unavailable.";
   } finally {
-    if (loadingEl) loadingEl.classList.add("hidden");
+    loadingEl.hidden = true;
   }
 }
 
 function updateCorpusSummaryLine() {
   const totalDocs = indexedDocuments.length;
   const totalChunks = indexedDocuments.reduce((acc, d) => acc + Number(d.chunk_count || 0), 0);
-  const summaryEl = document.getElementById("corpus-summary-line");
-  if (summaryEl) {
-    summaryEl.textContent = `${totalDocs} document${totalDocs === 1 ? "" : "s"} · ${totalChunks} chunks`;
-  }
-  const statusDocs = document.getElementById("status-docs-count");
-  const statusChunks = document.getElementById("status-chunks-count");
-  if (statusDocs) statusDocs.textContent = `${totalDocs} docs`;
-  if (statusChunks) statusChunks.textContent = `${totalChunks} chunks`;
+  $("corpus-summary-line").textContent = `${totalDocs} document${totalDocs === 1 ? "" : "s"}, ${totalChunks} passages indexed`;
 }
 
 function isReadOnlyVisitor() {
@@ -2553,21 +2240,16 @@ function isReadOnlyVisitor() {
 
 function updateAdminUI() {
   const readOnly = isReadOnlyVisitor();
-  document.getElementById("sandbox-privacy-note")?.classList.toggle("hidden", !readOnly);
-  document.getElementById("ingest-id-label")?.classList.toggle("hidden", readOnly);
-  document.getElementById("ingest-source-label")?.classList.toggle("hidden", readOnly);
-  document.getElementById("admin-login-link")?.classList.toggle("hidden", !(window.__demoMode && !window.__isAdmin));
-  document.getElementById("admin-badge")?.classList.toggle("hidden", !window.__isAdmin);
-  document.getElementById("admin-logout-btn")?.classList.toggle("hidden", !window.__isAdmin);
-  document.getElementById("prompt-drawer")?.classList.toggle("hidden", readOnly);
-
-  const demoBadge = document.getElementById("qb-demo-badge");
-  const approveAllBtn = document.getElementById("qb-approve-visible-btn");
-  const addBtn = document.getElementById("qb-add-toggle-btn");
-  demoBadge?.classList.toggle("hidden", !readOnly);
-  if (approveAllBtn) approveAllBtn.disabled = readOnly;
-  if (addBtn) addBtn.disabled = readOnly;
-
+  show($("sandbox-privacy-note"), readOnly);
+  show($("ingest-id-label"), !readOnly);
+  show($("ingest-source-label"), !readOnly);
+  show($("admin-login-link"), Boolean(window.__demoMode && !window.__isAdmin));
+  show($("admin-badge"), Boolean(window.__isAdmin));
+  show($("admin-logout-btn"), Boolean(window.__isAdmin));
+  show($("prompt-drawer"), !readOnly);
+  show($("qb-demo-badge"), readOnly);
+  $("qb-approve-visible-btn").disabled = readOnly;
+  $("qb-add-toggle-btn").disabled = readOnly;
   renderDocumentsList();
 }
 
@@ -2575,311 +2257,217 @@ function _renderDocCardsHtml(docs, { readOnly, isSandboxSection }) {
   return docs
     .map((d) => {
       const showSource = !readOnly && Boolean(d.source);
-      const sourceHtml = showSource
-        ? `<span>Source: <code>${escapeHtml(d.source)}</code></span><span class="status-sep">&middot;</span>`
-        : "";
       const canGenerate = !readOnly && !isSandboxSection;
       const canDelete = !readOnly || isSandboxSection;
-      const genBtn = canGenerate
-        ? `
-          <button
-            type="button"
-            class="secondary-btn btn-xs doc-generate-btn"
-            data-action="gen-questions"
-            data-doc-id="${escapeHtml(d.id)}"
-            data-gen-doc-id="${escapeHtml(d.id)}"
-          >
-            Generate Questions
-          </button>`
-        : "";
-      const delBtn = canDelete
-        ? `
-          <button
-            type="button"
-            class="secondary-btn btn-xs doc-delete-btn"
-            data-action="delete-doc"
-            data-doc-id="${escapeHtml(d.id)}"
-            data-doc-title="${escapeHtml(d.title)}"
-          >
-            Delete
-          </button>`
-        : "";
-
-      return `
-      <div class="doc-card" data-doc-id="${escapeHtml(d.id)}">
-        <div class="doc-card-title">${escapeHtml(d.title)}</div>
-        <div class="doc-card-id-row">
-          <span class="chunk-id-tag">${escapeHtml(d.id)}</span>
+      const attrs = `data-doc-id="${escapeHtml(d.id)}" data-doc-title="${escapeHtml(d.title)}"`;
+      return `<li class="doc" data-doc-id="${escapeHtml(d.id)}">
+        <div class="doc__info">
+          <h3 class="doc__title">${escapeHtml(d.title)}</h3>
+          <p class="doc__meta"><code>${escapeHtml(d.id)}</code><span>${d.chunk_count} passages</span>${showSource ? `<span>Source <code>${escapeHtml(d.source)}</code></span>` : ""}</p>
         </div>
-        <div class="doc-card-meta">
-          ${sourceHtml}
-          <span><strong>${d.chunk_count}</strong> chunks</span>
+        <div class="doc__actions">
+          <button type="button" class="btn btn--ghost" data-action="view-chunks" ${attrs}>View passages</button>
+          ${canGenerate ? `<button type="button" class="btn btn--ghost doc-generate-btn" data-action="gen-questions" ${attrs} data-gen-doc-id="${escapeHtml(d.id)}">Generate questions</button>` : ""}
+          ${canDelete ? `<button type="button" class="btn btn--ghost doc-delete-btn" data-action="delete-doc" ${attrs} aria-label="Delete ${escapeHtml(d.title)}">Delete</button>` : ""}
         </div>
-        <div class="doc-card-actions">
-          <button
-            type="button"
-            class="secondary-btn btn-xs"
-            data-action="view-chunks"
-            data-doc-id="${escapeHtml(d.id)}"
-            data-doc-title="${escapeHtml(d.title)}"
-          >
-            View chunks
-          </button>${genBtn}${delBtn}
-        </div>
-        <div class="doc-gen-progress muted-text hidden" id="doc-gen-status-${escapeHtml(d.id)}"></div>
-      </div>
-    `;
+        <p class="doc__status" id="doc-gen-status-${escapeHtml(d.id)}" role="status" hidden></p>
+      </li>`;
     })
     .join("");
 }
 
 function renderDocumentsList() {
-  const sampleContainer = document.getElementById("documents-list");
-  const sandboxContainer = document.getElementById("sandbox-documents-list");
-  const sandboxSection = document.getElementById("sandbox-docs-section");
+  const sampleContainer = $("documents-list");
+  const sandboxContainer = $("sandbox-documents-list");
+  const sandboxSection = $("sandbox-docs-section");
   if (!sampleContainer) return;
-
   const readOnly = isReadOnlyVisitor();
-  const query = (document.getElementById("doc-search-input")?.value || "").trim().toLowerCase();
+  const query = ($("doc-search-input")?.value || "").trim().toLowerCase();
   const filtered = indexedDocuments.filter((d) => {
     if (!query) return true;
-    const hay = readOnly
-      ? `${d.title} ${d.id}`.toLowerCase()
-      : `${d.title} ${d.id} ${d.source || ""}`.toLowerCase();
+    const hay = readOnly ? `${d.title} ${d.id}`.toLowerCase() : `${d.title} ${d.id} ${d.source || ""}`.toLowerCase();
     return hay.includes(query);
   });
-
   const sandboxDocs = filtered.filter((d) => Boolean(d.is_sandbox));
   const sampleDocs = filtered.filter((d) => !d.is_sandbox);
 
-  if (sandboxSection && sandboxContainer) {
-    sandboxSection.classList.toggle("hidden", !readOnly && sandboxDocs.length === 0);
-    if (sandboxDocs.length === 0) {
-      sandboxContainer.innerHTML = `<div class="empty-state-box">No private documents yet. Upload a <code>.md</code> or <code>.txt</code> file or load a sample on the right.</div>`;
-    } else {
-      sandboxContainer.innerHTML = _renderDocCardsHtml(sandboxDocs, { readOnly, isSandboxSection: true });
-    }
-  }
-
-  if (sampleDocs.length === 0) {
-    sampleContainer.innerHTML = `<div class="empty-state-box">No documents match "${escapeHtml(query)}".</div>`;
-  } else {
-    sampleContainer.innerHTML = _renderDocCardsHtml(sampleDocs, { readOnly, isSandboxSection: false });
-  }
+  sandboxSection.hidden = !readOnly && sandboxDocs.length === 0;
+  sandboxContainer.innerHTML = sandboxDocs.length
+    ? _renderDocCardsHtml(sandboxDocs, { readOnly, isSandboxSection: true })
+    : `<li class="empty"><p class="empty__text">No private documents yet. Upload a <code>.md</code> or <code>.txt</code> file, or load the sample.</p></li>`;
+  sampleContainer.innerHTML = sampleDocs.length
+    ? _renderDocCardsHtml(sampleDocs, { readOnly, isSandboxSection: false })
+    : `<li class="empty"><p class="empty__text">${query ? `No documents match “${escapeHtml(query)}”. Try a shorter search.` : "The sample library is empty."}</p></li>`;
 }
 
 /* =====================================================================
-   MODALS (VIEW CHUNKS & DELETE CONFIRM) & TOASTS (A.5)
+   DIALOGS & TOASTS
    ===================================================================== */
+const dialogReturnFocus = new Map();
+
+function openDialog(dialog, opener) {
+  if (!dialog) return;
+  dialogReturnFocus.set(dialog, opener || document.activeElement);
+  if (!dialog.open) dialog.showModal();
+}
+
+function closeDialog(dialog) {
+  if (dialog?.open) dialog.close();
+}
+
 function initModals() {
-  const chunksModal = document.getElementById("doc-chunks-modal");
-  const closeChunksBtn = document.getElementById("close-chunks-modal-btn");
-  if (closeChunksBtn && chunksModal) {
-    closeChunksBtn.addEventListener("click", () => chunksModal.classList.add("hidden"));
-    chunksModal.addEventListener("click", (e) => {
-      if (e.target === chunksModal) chunksModal.classList.add("hidden");
-    });
-  }
-
-  const delModal = document.getElementById("delete-confirm-modal");
-  const cancelDelBtn = document.getElementById("cancel-delete-btn");
-  const confirmDelBtn = document.getElementById("confirm-delete-btn");
-  if (cancelDelBtn && delModal) {
-    cancelDelBtn.addEventListener("click", () => {
-      pendingDeleteDocId = null;
-      delModal.classList.add("hidden");
-    });
-    delModal.addEventListener("click", (e) => {
-      if (e.target === delModal) {
-        pendingDeleteDocId = null;
-        delModal.classList.add("hidden");
+  document.querySelectorAll("dialog.dialog").forEach((dialog) => {
+    dialog.addEventListener("close", () => {
+      const back = dialogReturnFocus.get(dialog);
+      if (back && document.contains(back)) back.focus();
+      dialogReturnFocus.delete(dialog);
+      if (dialog.id === "delete-confirm-modal") pendingDeleteDocId = null;
+      if (dialog.id === "admin-login-modal") {
+        $("admin-token-input").value = "";
+        $("admin-login-error").hidden = true;
       }
     });
-  }
-  if (confirmDelBtn && delModal) {
-    confirmDelBtn.addEventListener("click", async () => {
-      if (!pendingDeleteDocId) return;
-      const docId = pendingDeleteDocId;
-      confirmDelBtn.disabled = true;
-      confirmDelBtn.textContent = "Deleting...";
-      try {
-        const res = await fetch(`/api/v1/documents/${encodeURIComponent(docId)}`, {
-          method: "DELETE",
-        });
-        if (!res.ok) throw new Error(`HTTP ${res.status}`);
-        delModal.classList.add("hidden");
-        showToast(`Deleted document "${docId}"`, "success");
-        await loadDocuments();
-        await fetchHealth();
-      } catch (err) {
-        showToast(`Failed to delete document: ${err.message}`, "error");
-      } finally {
-        pendingDeleteDocId = null;
-        confirmDelBtn.disabled = false;
-        confirmDelBtn.textContent = "Delete document";
-      }
+    // Click on the backdrop closes it.
+    dialog.addEventListener("click", (e) => {
+      if (e.target === dialog) closeDialog(dialog);
     });
-  }
-
-  const adminModal = document.getElementById("admin-login-modal");
-  const adminLink = document.getElementById("admin-login-link");
-  const closeAdminBtn = document.getElementById("close-admin-login-btn");
-  const cancelAdminBtn = document.getElementById("cancel-admin-login-btn");
-  const adminForm = document.getElementById("admin-login-form");
-  const adminTokenInput = document.getElementById("admin-token-input");
-  const adminErrorEl = document.getElementById("admin-login-error");
-  const adminLogoutBtn = document.getElementById("admin-logout-btn");
-
-  const closeAdminModal = () => {
-    adminModal?.classList.add("hidden");
-    if (adminTokenInput) adminTokenInput.value = "";
-    if (adminErrorEl) {
-      adminErrorEl.textContent = "";
-      adminErrorEl.classList.add("hidden");
-    }
-  };
-
-  if (adminLink && adminModal) {
-    adminLink.addEventListener("click", () => {
-      if (adminErrorEl) {
-        adminErrorEl.textContent = "";
-        adminErrorEl.classList.add("hidden");
-      }
-      adminModal.classList.remove("hidden");
-      adminTokenInput?.focus();
-    });
-  }
-  closeAdminBtn?.addEventListener("click", closeAdminModal);
-  cancelAdminBtn?.addEventListener("click", closeAdminModal);
-  adminModal?.addEventListener("click", (e) => {
-    if (e.target === adminModal) closeAdminModal();
   });
 
-  if (adminForm) {
-    adminForm.addEventListener("submit", async (e) => {
-      e.preventDefault();
-      const token = (adminTokenInput?.value || "").trim();
-      if (!token) return;
-      const submitBtn = document.getElementById("admin-login-submit-btn");
-      if (submitBtn) {
-        submitBtn.disabled = true;
-        submitBtn.textContent = "Signing in...";
-      }
-      try {
-        const res = await fetch("/api/v1/admin/login", {
-          method: "POST",
-          headers: { "Content-Type": "application/json" },
-          body: JSON.stringify({ token }),
-        });
-        const data = await res.json().catch(() => ({}));
-        if (!res.ok) {
-          throw new Error(data.detail || `HTTP ${res.status}`);
-        }
-        closeAdminModal();
-        showToast("Signed in as Admin", "success");
-        await Promise.all([fetchHealth(), loadDocuments(), loadQuestionBank()]);
-      } catch (err) {
-        if (adminErrorEl) {
-          adminErrorEl.textContent = `⚠ ${err.message}`;
-          adminErrorEl.classList.remove("hidden");
-        }
-      } finally {
-        if (submitBtn) {
-          submitBtn.disabled = false;
-          submitBtn.textContent = "Sign in";
-        }
-      }
-    });
-  }
+  const chunksModal = $("doc-chunks-modal");
+  $("close-chunks-modal-btn").addEventListener("click", () => closeDialog(chunksModal));
 
-  if (adminLogoutBtn) {
-    adminLogoutBtn.addEventListener("click", async () => {
-      try {
-        await fetch("/api/v1/admin/logout", { method: "POST" });
-        showToast("Signed out of Admin session", "success");
-        await Promise.all([fetchHealth(), loadDocuments(), loadQuestionBank()]);
-      } catch (err) {
-        showToast(`Sign out failed: ${err.message}`, "error");
-      }
-    });
-  }
+  const delModal = $("delete-confirm-modal");
+  const confirmDelBtn = $("confirm-delete-btn");
+  $("cancel-delete-btn").addEventListener("click", () => closeDialog(delModal));
+  confirmDelBtn.addEventListener("click", async () => {
+    if (!pendingDeleteDocId) return;
+    const docId = pendingDeleteDocId;
+    confirmDelBtn.disabled = true;
+    confirmDelBtn.textContent = "Deleting…";
+    try {
+      const res = await fetch(`/api/v1/documents/${encodeURIComponent(docId)}`, { method: "DELETE" });
+      if (!res.ok) throw new Error(`HTTP ${res.status}`);
+      dialogReturnFocus.set(delModal, $("doc-search-input"));
+      closeDialog(delModal);
+      showToast(`Deleted “${docId}”.`, "success");
+      await loadDocuments();
+      await fetchHealth();
+    } catch (err) {
+      showToast(`Couldn’t delete the document: ${err.message}`, "error");
+    } finally {
+      pendingDeleteDocId = null;
+      confirmDelBtn.disabled = false;
+      confirmDelBtn.textContent = "Delete document";
+    }
+  });
 
-  document.addEventListener("keydown", (e) => {
-    if (e.key === "Escape") {
-      chunksModal?.classList.add("hidden");
-      delModal?.classList.add("hidden");
-      closeAdminModal();
+  const adminModal = $("admin-login-modal");
+  const adminTokenInput = $("admin-token-input");
+  const adminErrorEl = $("admin-login-error");
+  $("admin-login-link").addEventListener("click", (e) => {
+    adminErrorEl.hidden = true;
+    openDialog(adminModal, e.currentTarget);
+    adminTokenInput.focus();
+  });
+  $("close-admin-modal-btn").addEventListener("click", () => closeDialog(adminModal));
+  $("cancel-admin-btn").addEventListener("click", () => closeDialog(adminModal));
+
+  $("admin-login-form").addEventListener("submit", async (e) => {
+    e.preventDefault();
+    const token = adminTokenInput.value.trim();
+    if (!token) {
+      adminErrorEl.textContent = "Enter the admin token.";
+      adminErrorEl.hidden = false;
+      adminTokenInput.focus();
+      return;
+    }
+    const submitBtn = $("submit-admin-btn");
+    submitBtn.disabled = true;
+    submitBtn.textContent = "Signing in…";
+    try {
+      const res = await fetch("/api/v1/admin/login", {
+        method: "POST",
+        headers: { "Content-Type": "application/json" },
+        body: JSON.stringify({ token }),
+      });
+      const data = await res.json().catch(() => ({}));
+      if (!res.ok) throw new Error(data.detail || `HTTP ${res.status}`);
+      closeDialog(adminModal);
+      showToast("Signed in as admin.", "success");
+      await Promise.all([fetchHealth(), loadDocuments(), loadQuestionBank()]);
+    } catch (err) {
+      adminErrorEl.textContent = `Sign-in failed: ${err.message}. Check the token and try again.`;
+      adminErrorEl.hidden = false;
+      adminTokenInput.focus();
+    } finally {
+      submitBtn.disabled = false;
+      submitBtn.textContent = "Sign in";
+    }
+  });
+
+  $("admin-logout-btn").addEventListener("click", async () => {
+    try {
+      await fetch("/api/v1/admin/logout", { method: "POST" });
+      showToast("Signed out of the admin session.", "success");
+      await Promise.all([fetchHealth(), loadDocuments(), loadQuestionBank()]);
+    } catch (err) {
+      showToast(`Sign-out failed: ${err.message}`, "error");
     }
   });
 }
 
-window.openDocumentChunksModal = async function (docId, docTitle) {
-  const modal = document.getElementById("doc-chunks-modal");
-  const titleEl = document.getElementById("doc-chunks-modal-title");
-  const subEl = document.getElementById("doc-chunks-modal-sub");
-  const bodyEl = document.getElementById("doc-chunks-modal-body");
-  if (!modal || !bodyEl) return;
-
-  titleEl.textContent = docTitle || docId;
-  subEl.textContent = `ID: ${docId}`;
-  bodyEl.innerHTML = `<div class="skeleton-block"><div class="skeleton-card"></div></div>`;
-  modal.classList.remove("hidden");
-
+window.openDocumentChunksModal = async function (docId, docTitle, opener) {
+  const modal = $("doc-chunks-modal");
+  const subEl = $("doc-chunks-modal-sub");
+  const bodyEl = $("doc-chunks-modal-body");
+  $("doc-chunks-modal-title").textContent = docTitle || docId;
+  subEl.textContent = docId;
+  bodyEl.innerHTML = `<div class="skeleton"><span class="skeleton__block"></span><span class="skeleton__block"></span></div>`;
+  openDialog(modal, opener);
   try {
     const res = await fetch(`/api/v1/documents/${encodeURIComponent(docId)}/chunks`);
     if (!res.ok) throw new Error(`HTTP ${res.status}`);
     const chunks = await res.json();
-    subEl.textContent = `ID: ${docId} · ${chunks.length} chunks indexed`;
+    subEl.textContent = `${docId} · ${chunks.length} passages`;
     if (chunks.length === 0) {
-      bodyEl.innerHTML = `<div class="empty-state-box">No chunks found for this document.</div>`;
+      bodyEl.innerHTML = `<p class="rail-empty">This document has no indexed passages.</p>`;
       return;
     }
     bodyEl.innerHTML = chunks
-      .map(
-        (c) => `
-        <div class="chunk-card">
-          <div class="chunk-header">
-            <span class="chunk-id-tag">${escapeHtml(c.chunk_id)}</span>
-            <span class="muted-text">${c.token_count || 0} tokens</span>
-          </div>
-          ${c.heading ? `<div class="chunk-heading">${escapeHtml(c.heading)}</div>` : ""}
-          <div class="chunk-content markdown-body">${renderSafeMarkdown(c.content)}</div>
-        </div>
-      `
-      )
+      .map((c, i) => `<article class="passage">
+          <div class="passage__head"><span class="passage__num" aria-hidden="true">${i + 1}</span><h3 class="passage__title">${escapeHtml(c.heading ? c.heading.split(">").pop().trim() : `Passage ${i + 1}`)}</h3></div>
+          <div class="passage__body markdown-body">${renderSafeMarkdown(c.content)}</div>
+          <div class="passage__meta"><span>${escapeHtml(c.chunk_id)}</span><span>${c.token_count || 0} tokens</span></div>
+        </article>`)
       .join("");
   } catch (err) {
-    bodyEl.innerHTML = `<div class="error-callout">Failed to load chunks: ${escapeHtml(err.message)}</div>`;
+    bodyEl.innerHTML = `<div class="notice notice--danger">Couldn’t load the passages: ${escapeHtml(err.message)}. Close this and try again.</div>`;
   }
 };
 
-window.promptDeleteDocument = function (docId, docTitle) {
+window.promptDeleteDocument = function (docId, docTitle, opener) {
   pendingDeleteDocId = docId;
-  const modal = document.getElementById("delete-confirm-modal");
-  const desc = document.getElementById("delete-modal-desc");
-  if (desc) {
-    desc.innerHTML = `Are you sure you want to delete <strong>${escapeHtml(docTitle)}</strong> (<code>${escapeHtml(docId)}</code>) and all of its indexed chunks?`;
-  }
-  modal?.classList.remove("hidden");
+  $("delete-modal-desc").innerHTML = `<strong>${escapeHtml(docTitle)}</strong> (<code>${escapeHtml(docId)}</code>) and all of its indexed passages will be removed. This can’t be undone.`;
+  openDialog($("delete-confirm-modal"), opener);
+  $("cancel-delete-btn").focus();
 };
 
 function showToast(message, type = "success") {
-  const container = document.getElementById("toast-container");
+  const container = $("toast-container");
   if (!container) return;
   const toast = document.createElement("div");
-  const isError = type === "error";
-  toast.className = `toast-item ${isError ? "is-error" : "is-success"}`;
-  toast.textContent = isError && !String(message).startsWith("⚠") ? `⚠ ${message}` : message;
+  toast.className = `toast-item ${type === "error" ? "is-error" : "is-success"}`;
+  toast.setAttribute("role", type === "error" ? "alert" : "status");
+  toast.textContent = message;
   container.appendChild(toast);
   setTimeout(() => {
     toast.classList.add("toast-exit");
     setTimeout(() => toast.remove(), 260);
-  }, 3200);
+  }, type === "error" ? 5200 : 3200);
 }
 
-
 /* =====================================================================
-   QUESTION BANK, GENERATION JOBS & EVAL SET SWITCHING
+   QUESTION BANK & GENERATION JOBS
    ===================================================================== */
 window.__demoMode = false;
 window.__isAdmin = false;
@@ -2888,15 +2476,12 @@ let qbActiveId = null;
 
 window.startDocQuestionGeneration = async function (docId, btnEl) {
   if (isReadOnlyVisitor()) {
-    showToast("Question generation is disabled in DEMO_MODE.", "error");
+    showToast("Question generation is turned off in demo mode.", "error");
     return;
   }
-  const statusEl = document.getElementById(`doc-gen-status-${docId}`);
+  const statusEl = $(`doc-gen-status-${docId}`);
   if (btnEl) btnEl.disabled = true;
-  if (statusEl) {
-    statusEl.classList.remove("hidden");
-    statusEl.textContent = "Starting generation...";
-  }
+  if (statusEl) { statusEl.hidden = false; statusEl.textContent = "Starting generation…"; }
   try {
     const res = await fetch("/api/v1/eval/generate", {
       method: "POST",
@@ -2912,14 +2497,14 @@ window.startDocQuestionGeneration = async function (docId, btnEl) {
       const stRes = await fetch(`/api/v1/eval/generate/status?job_id=${encodeURIComponent(job.job_id)}`);
       if (!stRes.ok) return;
       const st = await stRes.json();
-      if (statusEl) statusEl.textContent = st.message || "Generating...";
+      if (statusEl) statusEl.textContent = st.message || "Generating…";
       if (st.status === "running") {
         setTimeout(poll, 900);
       } else {
         if (btnEl) btnEl.disabled = false;
-        if (st.status === "completed") {
-          showToast(`Generated questions for ${docId}: ${st.message}`, "success");
-        } else {
+        if (st.status === "completed") showToast(`Generated questions for ${docId}: ${st.message}`, "success");
+        else {
+          if (statusEl) statusEl.textContent = `Generation failed: ${st.error || st.message || "unknown error"}`;
           showToast(`Generation failed: ${st.error || "error"}`, "error");
         }
         await loadQuestionBank();
@@ -2928,23 +2513,20 @@ window.startDocQuestionGeneration = async function (docId, btnEl) {
     setTimeout(poll, 500);
   } catch (err) {
     if (btnEl) btnEl.disabled = false;
-    if (statusEl) statusEl.textContent = `Error: ${err.message}`;
+    if (statusEl) statusEl.textContent = `Couldn’t start generation: ${err.message}`;
     showToast(`Generation failed: ${err.message}`, "error");
   }
 };
 
 function switchEvaluateSubtab(view) {
-  const benchView = document.getElementById("eval-benchmark-view");
-  const bankView = document.getElementById("eval-question-bank-view");
-  const benchBtn = document.getElementById("eval-subtab-benchmark");
-  const bankBtn = document.getElementById("eval-subtab-bank");
   const isBank = view === "bank";
-  benchView?.classList.toggle("hidden", isBank);
-  bankView?.classList.toggle("hidden", !isBank);
-  benchBtn?.classList.toggle("active", !isBank);
-  bankBtn?.classList.toggle("active", isBank);
-  benchBtn?.setAttribute("aria-selected", String(!isBank));
-  bankBtn?.setAttribute("aria-selected", String(isBank));
+  $("eval-benchmark-view").hidden = isBank;
+  $("eval-question-bank-view").hidden = !isBank;
+  [["eval-subtab-benchmark", !isBank], ["eval-subtab-bank", isBank]].forEach(([id, sel]) => {
+    const b = $(id);
+    b.setAttribute("aria-selected", String(sel));
+    b.tabIndex = sel ? 0 : -1;
+  });
   if (isBank) loadQuestionBank();
 }
 
@@ -2953,71 +2535,55 @@ window.openQuestionBankRow = async function (qid) {
   await loadQuestionBank();
   const q = qbQuestions.find((x) => x.id === qid);
   if (q) openQuestionPreview(q);
+  else showToast(`Question ${qid} isn’t in the bank.`, "error");
 };
+const openQuestionBankRow = window.openQuestionBankRow;
 
 async function loadQuestionBank() {
   try {
     const res = await fetch("/api/v1/eval/questions");
-    if (!res.ok) return;
+    if (!res.ok) throw new Error(`HTTP ${res.status}`);
     const data = await res.json();
     qbQuestions = data.questions || [];
     window.__demoMode = Boolean(data.demo_mode);
-
-    const demoBadge = document.getElementById("qb-demo-badge");
-    const approveAllBtn = document.getElementById("qb-approve-visible-btn");
-    const addBtn = document.getElementById("qb-add-toggle-btn");
     const readOnly = isReadOnlyVisitor();
-    demoBadge?.classList.toggle("hidden", !readOnly);
-    if (approveAllBtn) approveAllBtn.disabled = readOnly;
-    if (addBtn) addBtn.disabled = readOnly;
-
+    show($("qb-demo-badge"), readOnly);
+    $("qb-approve-visible-btn").disabled = readOnly;
+    $("qb-add-toggle-btn").disabled = readOnly;
     const c = data.counts || {};
-    const draftPill = document.getElementById("qb-draft-pill");
-    if (draftPill) draftPill.textContent = String(c.draft || 0);
-    const countsBar = document.getElementById("qb-counts-bar");
-    if (countsBar) {
-      countsBar.textContent = `Total: ${c.total || 0} · Golden: ${c.golden || 0} · Synthetic: ${c.synthetic || 0} · Approved: ${c.approved || 0} · Draft: ${c.draft || 0} · Rejected: ${c.rejected || 0}` + (c.needs_review ? ` · Needs review: ${c.needs_review}` : "");
-    }
+    $("qb-draft-pill").textContent = String(c.draft || 0);
+    $("qb-draft-pill").title = `${c.draft || 0} drafts`;
+    $("qb-counts-bar").textContent =
+      `${c.total || 0} questions: ${c.golden || 0} golden, ${c.synthetic || 0} synthetic. ${c.approved || 0} approved, ${c.draft || 0} drafts, ${c.rejected || 0} rejected` +
+      (c.needs_review ? `, ${c.needs_review} need review.` : ".");
     populateQuestionBankDocFilters();
     renderQuestionBank();
-  } catch (_) {}
+  } catch (err) {
+    $("qb-counts-bar").textContent = `Couldn’t load the question bank (${err.message}). Reload the page to try again.`;
+  }
 }
 
 function populateQuestionBankDocFilters() {
-  const docIds = Array.from(new Set([
-    ...indexedDocuments.map((d) => d.id),
-    ...qbQuestions.map((q) => q.doc_id).filter(Boolean),
-  ])).sort();
-
-  const evalDocSel = document.getElementById("eval-question-doc-select");
-  if (evalDocSel) {
-    const prev = evalDocSel.value;
-    evalDocSel.innerHTML = docIds.map((id) => `<option value="${escapeHtml(id)}">${escapeHtml(id)}</option>`).join("");
-    if (prev && docIds.includes(prev)) evalDocSel.value = prev;
-  }
-
-  const filterDoc = document.getElementById("qb-filter-doc");
-  if (filterDoc) {
-    const prev = filterDoc.value;
-    filterDoc.innerHTML = `<option value="all">All Docs</option>` + docIds.map((id) => `<option value="${escapeHtml(id)}">${escapeHtml(id)}</option>`).join("");
-    if (prev && (prev === "all" || docIds.includes(prev))) filterDoc.value = prev;
-  }
-
-  const newDoc = document.getElementById("qb-new-doc");
-  if (newDoc) {
-    const prev = newDoc.value;
-    newDoc.innerHTML = docIds.map((id) => `<option value="${escapeHtml(id)}">${escapeHtml(id)}</option>`).join("");
-    if (prev && docIds.includes(prev)) newDoc.value = prev;
-    if (newDoc.value) loadChunksIntoSelect(newDoc.value, "qb-new-chunks", []);
-  }
+  const docIds = Array.from(new Set([...indexedDocuments.map((d) => d.id), ...qbQuestions.map((q) => q.doc_id).filter(Boolean)])).sort();
+  const fill = (id, withAll) => {
+    const sel = $(id);
+    if (!sel) return;
+    const prev = sel.value;
+    sel.innerHTML = (withAll ? `<option value="all">All documents</option>` : "") + docIds.map((d) => `<option value="${escapeHtml(d)}">${escapeHtml(d)}</option>`).join("");
+    if (prev && (prev === "all" || docIds.includes(prev))) sel.value = prev;
+  };
+  fill("eval-question-doc-select", false);
+  fill("qb-filter-doc", true);
+  const before = $("qb-new-doc").value;
+  fill("qb-new-doc", false);
+  if ($("qb-new-doc").value && $("qb-new-doc").value !== before && !$("qb-add-form").hidden) loadChunksIntoSelect($("qb-new-doc").value, "qb-new-chunks", []);
 }
 
 function getFilteredQuestionBank() {
-  const fDoc = document.getElementById("qb-filter-doc")?.value || "all";
-  const fType = document.getElementById("qb-filter-type")?.value || "all";
-  const fSrc = document.getElementById("qb-filter-source")?.value || "all";
-  const fStatus = document.getElementById("qb-filter-status")?.value || "all";
-
+  const fDoc = $("qb-filter-doc")?.value || "all";
+  const fType = $("qb-filter-type")?.value || "all";
+  const fSrc = $("qb-filter-source")?.value || "all";
+  const fStatus = $("qb-filter-status")?.value || "all";
   return qbQuestions.filter((q) => {
     if (fDoc !== "all" && q.doc_id !== fDoc) return false;
     if (fType !== "all" && q.type !== fType) return false;
@@ -3029,36 +2595,35 @@ function getFilteredQuestionBank() {
 }
 
 function renderQuestionBank() {
-  const tbody = document.getElementById("qb-tbody");
-  if (!tbody) return;
+  const tbody = $("qb-tbody");
   const rows = getFilteredQuestionBank();
   if (!rows.length) {
-    tbody.innerHTML = `<tr><td colspan="6" class="empty-table-cell">No questions match current filters.</td></tr>`;
+    tbody.innerHTML = `<tr><td colspan="6" class="empty-row">No questions match these filters. Set them back to “All” to see everything.</td></tr>`;
     return;
   }
   const ro = isReadOnlyVisitor() ? "disabled" : "";
-  tbody.innerHTML = rows.map((q) => {
-    const srcCls = q.source === "golden" ? "badge-golden" : "badge-synthetic";
-    const statusLabel = q.document_missing ? "doc missing" : (q.needs_review ? "needs review" : q.status);
-    return `
-      <tr data-qb-id="${escapeHtml(q.id)}">
-        <td>${escapeHtml(q.question)}</td>
-        <td><span class="badge-cat">${escapeHtml(q.type || "single_chunk")}</span></td>
-        <td><code>${escapeHtml(q.doc_id || "—")}</code></td>
-        <td><span class="badge ${srcCls}">${escapeHtml(q.source)}</span></td>
-        <td><span class="badge badge-status-${escapeHtml(q.status)}">${escapeHtml(statusLabel)}</span></td>
-        <td class="qb-row-actions">
-          <button type="button" class="secondary-btn btn-xs" onclick="openQuestionPreviewById(${JSON.stringify(q.id).replace(/"/g, "&quot;")})">Preview / Edit</button>
-          <button type="button" class="secondary-btn btn-xs" ${ro} onclick="setQuestionStatus(${JSON.stringify(q.id).replace(/"/g, "&quot;")}, 'approved')">Approve</button>
-          <button type="button" class="secondary-btn btn-xs" ${ro} onclick="setQuestionStatus(${JSON.stringify(q.id).replace(/"/g, "&quot;")}, 'rejected')">Reject</button>
-        </td>
-      </tr>
-    `;
-  }).join("");
+  tbody.innerHTML = rows
+    .map((q) => {
+      const statusLabel = q.document_missing ? "document missing" : q.needs_review ? "needs review" : q.status;
+      const id = escapeHtml(q.id);
+      return `<tr data-qb-id="${id}">
+        <td data-label="Question">${escapeHtml(q.question)}</td>
+        <td data-label="Type"><span class="tag">${escapeHtml(q.type || "single_chunk")}</span></td>
+        <td data-label="Document"><code>${escapeHtml(q.doc_id || "—")}</code></td>
+        <td data-label="Source"><span class="tag ${q.source === "golden" ? "tag--golden" : ""}">${escapeHtml(q.source)}</span></td>
+        <td data-label="Status"><span class="tag tag--${escapeHtml(q.needs_review ? "needs_review" : q.status)}">${escapeHtml(statusLabel)}</span></td>
+        <td><div class="cell-actions">
+          <button type="button" class="btn btn--ghost" data-qb-action="preview" data-qid="${id}">Edit</button>
+          <button type="button" class="btn btn--ghost" ${ro} data-qb-action="approved" data-qid="${id}">Approve</button>
+          <button type="button" class="btn btn--ghost" ${ro} data-qb-action="rejected" data-qid="${id}">Reject</button>
+        </div></td>
+      </tr>`;
+    })
+    .join("");
 }
 
 async function loadChunksIntoSelect(docId, selectId, selectedIds) {
-  const sel = document.getElementById(selectId);
+  const sel = $(selectId);
   if (!sel || !docId) return;
   try {
     const res = await fetch(`/api/v1/documents/${encodeURIComponent(docId)}/chunks`);
@@ -3076,45 +2641,37 @@ window.openQuestionPreviewById = function (qid) {
 
 async function openQuestionPreview(q) {
   qbActiveId = q.id;
-  const panel = document.getElementById("qb-preview-panel");
-  panel?.classList.remove("hidden");
-  const idEl = document.getElementById("qb-preview-id");
-  if (idEl) idEl.textContent = `${q.id} (${q.source} · ${q.status})`;
+  const panel = $("qb-preview-panel");
+  panel.hidden = false;
+  const idEl = $("qb-preview-id");
+  idEl.textContent = `${q.id} · ${q.source} · ${q.status}`;
+  $("qb-edit-question").value = q.question || "";
+  $("qb-edit-answer").value = q.expected_answer || "";
+  $("qb-edit-facts").value = (q.key_facts || []).join(", ");
+  idEl.focus();
 
-  const qInput = document.getElementById("qb-edit-question");
-  const aInput = document.getElementById("qb-edit-answer");
-  const fInput = document.getElementById("qb-edit-facts");
-  if (qInput) qInput.value = q.question || "";
-  if (aInput) aInput.value = q.expected_answer || "";
-  if (fInput) fInput.value = (q.key_facts || []).join(", ");
-
-  const goldEl = document.getElementById("qb-preview-gold-chunks");
-  if (goldEl) {
-    const refs = q.gold_refs || [];
-    if (!refs.length) {
-      goldEl.innerHTML = `<div class="muted-text">No gold chunks (unanswerable trap).</div>`;
-    } else {
-      let chunkContents = {};
-      if (q.doc_id) {
-        try {
-          const r = await fetch(`/api/v1/documents/${encodeURIComponent(q.doc_id)}/chunks`);
-          if (r.ok) {
-            const list = await r.json();
-            list.forEach((c) => { chunkContents[c.chunk_id] = c.content; });
-          }
-        } catch (_) {}
-      }
-      goldEl.innerHTML = refs.map((r) => `
-        <div class="qb-gold-card">
-          <div class="qb-gold-meta"><code>${escapeHtml(r.chunk_id || "")}</code> · ${escapeHtml(r.heading_path || "")}</div>
-          <div class="qb-gold-text">${escapeHtml(chunkContents[r.chunk_id] || r.quote_snippet || "")}</div>
-        </div>
-      `).join("");
+  const goldEl = $("qb-preview-gold-chunks");
+  const refs = q.gold_refs || [];
+  if (!refs.length) {
+    goldEl.innerHTML = `<p class="rail-empty">No gold passages: this question has no answer in the documents.</p>`;
+  } else {
+    goldEl.innerHTML = `<div class="skeleton"><span class="skeleton__block"></span></div>`;
+    const chunkContents = {};
+    if (q.doc_id) {
+      try {
+        const r = await fetch(`/api/v1/documents/${encodeURIComponent(q.doc_id)}/chunks`);
+        if (r.ok) (await r.json()).forEach((c) => { chunkContents[c.chunk_id] = c.content; });
+      } catch (_) {}
     }
+    goldEl.innerHTML = refs
+      .map((r) => `<article class="passage passage--used">
+          <h3 class="passage__title">${escapeHtml(r.heading_path || "Gold passage")}</h3>
+          <div class="passage__body markdown-body">${renderSafeMarkdown(chunkContents[r.chunk_id] || r.quote_snippet || "")}</div>
+          <div class="passage__meta"><span>${escapeHtml(r.chunk_id || "")}</span></div>
+        </article>`)
+      .join("");
   }
-  if (q.doc_id) {
-    await loadChunksIntoSelect(q.doc_id, "qb-edit-chunks", q.expected_chunk_ids || []);
-  }
+  if (q.doc_id) await loadChunksIntoSelect(q.doc_id, "qb-edit-chunks", q.expected_chunk_ids || []);
 }
 
 window.setQuestionStatus = async function (qid, status) {
@@ -3125,34 +2682,51 @@ window.setQuestionStatus = async function (qid, status) {
     body: JSON.stringify({ status }),
   });
   if (res.ok) {
-    showToast(`Question ${qid} marked ${status}`);
+    showToast(`Marked ${qid} as ${status}.`);
     await loadQuestionBank();
+  } else {
+    showToast(`Couldn’t update ${qid} (HTTP ${res.status}).`, "error");
   }
 };
+const setQuestionStatus = window.setQuestionStatus;
 
 function initQuestionBank() {
-  document.getElementById("eval-subtab-benchmark")?.addEventListener("click", () => switchEvaluateSubtab("benchmark"));
-  document.getElementById("eval-subtab-bank")?.addEventListener("click", () => switchEvaluateSubtab("bank"));
+  const tabs = [$("eval-subtab-benchmark"), $("eval-subtab-bank")];
+  tabs.forEach((t) => t.addEventListener("click", () => switchEvaluateSubtab(t.dataset.evalView)));
+  tabs.forEach((t, i) =>
+    t.addEventListener("keydown", (e) => {
+      if (e.key !== "ArrowRight" && e.key !== "ArrowLeft" && e.key !== "Home" && e.key !== "End") return;
+      e.preventDefault();
+      const next = e.key === "Home" ? 0 : e.key === "End" ? tabs.length - 1 : (i + (e.key === "ArrowRight" ? 1 : -1) + tabs.length) % tabs.length;
+      tabs[next].focus();
+      switchEvaluateSubtab(tabs[next].dataset.evalView);
+    })
+  );
 
-  const qSetSel = document.getElementById("eval-question-set-select");
-  const qDocSel = document.getElementById("eval-question-doc-select");
-  qSetSel?.addEventListener("change", () => {
-    qDocSel?.classList.toggle("hidden", qSetSel.value !== "one_document");
+  const qSetSel = $("eval-question-set-select");
+  qSetSel.addEventListener("change", () => { $("eval-question-doc-field").hidden = qSetSel.value !== "one_document"; });
+
+  ["qb-filter-doc", "qb-filter-type", "qb-filter-source", "qb-filter-status"].forEach((id) => $(id).addEventListener("change", renderQuestionBank));
+
+  $("qb-tbody").addEventListener("click", (e) => {
+    const btn = e.target.closest("button[data-qb-action]");
+    if (!btn) return;
+    const qid = btn.dataset.qid;
+    if (btn.dataset.qbAction === "preview") window.openQuestionPreviewById(qid);
+    else setQuestionStatus(qid, btn.dataset.qbAction);
   });
 
-  ["qb-filter-doc", "qb-filter-type", "qb-filter-source", "qb-filter-status"].forEach((id) => {
-    document.getElementById(id)?.addEventListener("change", renderQuestionBank);
+  $("qb-preview-close").addEventListener("click", () => {
+    $("qb-preview-panel").hidden = true;
+    const row = qbActiveId && document.querySelector(`#qb-tbody tr[data-qb-id="${CSS.escape(qbActiveId)}"] button[data-qb-action="preview"]`);
+    row?.focus();
   });
 
-  document.getElementById("qb-preview-close")?.addEventListener("click", () => {
-    document.getElementById("qb-preview-panel")?.classList.add("hidden");
-  });
-
-  document.getElementById("qb-approve-visible-btn")?.addEventListener("click", async () => {
+  $("qb-approve-visible-btn").addEventListener("click", async () => {
     if (isReadOnlyVisitor()) return;
     const ids = getFilteredQuestionBank().filter((q) => q.status !== "approved").map((q) => q.id);
     if (!ids.length) {
-      showToast("No unapproved visible questions.");
+      showToast("Every question shown is already approved.");
       return;
     }
     const res = await fetch("/api/v1/eval/questions/bulk", {
@@ -3161,66 +2735,77 @@ function initQuestionBank() {
       body: JSON.stringify({ ids, status: "approved" }),
     });
     if (res.ok) {
-      showToast(`Approved ${ids.length} visible questions.`);
+      showToast(`Approved ${ids.length} questions.`);
       await loadQuestionBank();
+    } else {
+      showToast(`Couldn’t approve them (HTTP ${res.status}).`, "error");
     }
   });
 
-  document.getElementById("qb-add-toggle-btn")?.addEventListener("click", () => {
-    document.getElementById("qb-add-form")?.classList.toggle("hidden");
+  const addForm = $("qb-add-form");
+  const addBtn = $("qb-add-toggle-btn");
+  addBtn.addEventListener("click", () => {
+    addForm.hidden = !addForm.hidden;
+    addBtn.setAttribute("aria-expanded", String(!addForm.hidden));
+    if (!addForm.hidden) {
+      if ($("qb-new-doc").value) loadChunksIntoSelect($("qb-new-doc").value, "qb-new-chunks", []);
+      $("qb-new-question").focus();
+    }
   });
-  document.getElementById("qb-add-cancel-btn")?.addEventListener("click", () => {
-    document.getElementById("qb-add-form")?.classList.add("hidden");
+  $("qb-add-cancel-btn").addEventListener("click", () => {
+    addForm.hidden = true;
+    addBtn.setAttribute("aria-expanded", "false");
+    addBtn.focus();
   });
-  document.getElementById("qb-new-doc")?.addEventListener("change", (e) => {
-    loadChunksIntoSelect(e.target.value, "qb-new-chunks", []);
-  });
+  $("qb-new-doc").addEventListener("change", (e) => loadChunksIntoSelect(e.target.value, "qb-new-chunks", []));
 
-  document.getElementById("qb-add-form")?.addEventListener("submit", async (e) => {
+  addForm.addEventListener("submit", async (e) => {
     e.preventDefault();
     if (isReadOnlyVisitor()) return;
-    const q = document.getElementById("qb-new-question").value.trim();
-    const type = document.getElementById("qb-new-type").value;
-    const doc_id = document.getElementById("qb-new-doc").value;
-    const chunksSel = document.getElementById("qb-new-chunks");
-    const expected_chunk_ids = Array.from(chunksSel?.selectedOptions || []).map((o) => o.value);
-    const expected_answer = document.getElementById("qb-new-answer").value.trim();
-    const key_facts = document.getElementById("qb-new-facts").value.split(",").map((s) => s.trim()).filter(Boolean);
+    const q = $("qb-new-question").value.trim();
+    if (!q.endsWith("?")) {
+      showToast("End the question with a question mark.", "error");
+      $("qb-new-question").focus();
+      return;
+    }
+    const expected_chunk_ids = Array.from($("qb-new-chunks").selectedOptions || []).map((o) => o.value);
+    const key_facts = $("qb-new-facts").value.split(",").map((s) => s.trim()).filter(Boolean);
     const res = await fetch("/api/v1/eval/questions", {
       method: "POST",
       headers: { "Content-Type": "application/json" },
-      body: JSON.stringify({ question: q, type, doc_id, expected_chunk_ids, expected_answer, key_facts, status: "approved" }),
+      body: JSON.stringify({ question: q, type: $("qb-new-type").value, doc_id: $("qb-new-doc").value, expected_chunk_ids, expected_answer: $("qb-new-answer").value.trim(), key_facts, status: "approved" }),
     });
     if (res.ok) {
-      document.getElementById("qb-add-form").classList.add("hidden");
-      document.getElementById("qb-new-question").value = "";
-      showToast("Added manual question to bank.");
+      addForm.hidden = true;
+      addBtn.setAttribute("aria-expanded", "false");
+      $("qb-new-question").value = "";
+      showToast("Added the question to the bank.");
       await loadQuestionBank();
+    } else {
+      const err = await res.json().catch(() => ({}));
+      showToast(`Couldn’t add the question: ${err.detail || `HTTP ${res.status}`}`, "error");
     }
   });
 
-  document.getElementById("qb-edit-form")?.addEventListener("submit", async (e) => {
+  $("qb-edit-form").addEventListener("submit", async (e) => {
     e.preventDefault();
     if (!qbActiveId || isReadOnlyVisitor()) return;
-    const question = document.getElementById("qb-edit-question").value.trim();
-    const expected_answer = document.getElementById("qb-edit-answer").value.trim();
-    const key_facts = document.getElementById("qb-edit-facts").value.split(",").map((s) => s.trim()).filter(Boolean);
-    const chunksSel = document.getElementById("qb-edit-chunks");
-    const expected_chunk_ids = Array.from(chunksSel?.selectedOptions || []).map((o) => o.value);
+    const key_facts = $("qb-edit-facts").value.split(",").map((s) => s.trim()).filter(Boolean);
+    const expected_chunk_ids = Array.from($("qb-edit-chunks").selectedOptions || []).map((o) => o.value);
     const res = await fetch(`/api/v1/eval/questions/${encodeURIComponent(qbActiveId)}`, {
       method: "POST",
       headers: { "Content-Type": "application/json" },
-      body: JSON.stringify({ question, expected_answer, key_facts, expected_chunk_ids }),
+      body: JSON.stringify({ question: $("qb-edit-question").value.trim(), expected_answer: $("qb-edit-answer").value.trim(), key_facts, expected_chunk_ids }),
     });
     if (res.ok) {
-      showToast("Saved question updates.");
+      showToast("Saved the changes.");
       await loadQuestionBank();
+    } else {
+      const err = await res.json().catch(() => ({}));
+      showToast(`Couldn’t save: ${err.detail || `HTTP ${res.status}`}`, "error");
     }
   });
 
-  document.getElementById("qb-edit-approve")?.addEventListener("click", () => qbActiveId && setQuestionStatus(qbActiveId, "approved"));
-  document.getElementById("qb-edit-reject")?.addEventListener("click", () => qbActiveId && setQuestionStatus(qbActiveId, "rejected"));
-  loadQuestionBank();
+  $("qb-edit-approve").addEventListener("click", () => qbActiveId && setQuestionStatus(qbActiveId, "approved"));
+  $("qb-edit-reject").addEventListener("click", () => qbActiveId && setQuestionStatus(qbActiveId, "rejected"));
 }
-
-document.addEventListener("DOMContentLoaded", initQuestionBank);
