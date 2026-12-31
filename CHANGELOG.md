@@ -3,6 +3,7 @@
 All notable documentation and repository updates to `rag-eval-service` are documented in this file.
 
 ## Unreleased
+- `/ask` responses and evaluation reports now record, per question, how many model calls the answer took (`answer_attempts`: 0 when refused before any, 2 after the adaptive retry) and whether a refusal came from the score threshold or the model (`refusal_source`). Reports also count questions that needed a second attempt.
 - `RERANKER_DEVICE=cpu` runs the cross-encoder on the CPU instead of the GPU, and evaluation reports record the device it ran on.
 - The cross-encoder reranker now frees the Mac GPU's cached memory after each batch, and tries a batch once more if the GPU runs out of memory, instead of stopping the evaluation.
 - Judge replies that quote LaTeX from the corpus (`\cap`, `\log_2`) with a single backslash are now read with the backslash kept as text, instead of being rejected as invalid JSON and stopping the run.

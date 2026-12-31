@@ -803,7 +803,11 @@ def answer_question(
     evaluation can't score a failure as if it were an answer.
     """
 
+    answer_attempts = 0
+
     def _generate(user_prompt: str) -> LLMResult:
+        nonlocal answer_attempts
+        answer_attempts += 1
         if llm_caller is not None:
             return LLMResult(*llm_caller(user_prompt, SYSTEM_PROMPT))
         return call_gemini_llm(
@@ -921,6 +925,7 @@ def answer_question(
                 completion_tokens=0,
                 total_tokens=0,
                 prompt_sent="(Skipped LLM call: top-1 rerank score fell below minimum threshold / abstain floor)",
+                refusal_source="threshold",
                 expanded_queries=expanded_queries,
                 fallback_used=None,
                 effective_settings=eff_settings,
@@ -1047,6 +1052,8 @@ def answer_question(
             answer=ABSTENTION_MESSAGE,
             abstained=True,
             abstain_reason=llm_abstain_reason,
+            answer_attempts=answer_attempts,
+            refusal_source="model",
             error=None,
             citations=[],
             verified_citations_count=0,
@@ -1089,6 +1096,7 @@ def answer_question(
         question=request.question,
         answer=cleaned_answer,
         answer_truncated=result.truncated,
+        answer_attempts=answer_attempts,
         abstained=False,
         error=None,
         citations=citations,

@@ -225,6 +225,14 @@ try:
             default=False,
             description="True when the answer was cut off by the output token limit",
         )
+        answer_attempts: int = Field(
+            default=0,
+            description="Model calls made for this answer: 0 if refused before any, 2 after an adaptive retry",
+        )
+        refusal_source: Optional[str] = Field(
+            default=None,
+            description='Why it refused: "threshold" (no passage scored high enough, so no model call) or "model"',
+        )
         error: Optional[str] = Field(
             default=None,
             description="Explicit LLM error message when generation fails",
@@ -369,6 +377,8 @@ except ImportError:
         abstained: bool = False
         abstain_reason: Optional[str] = None
         answer_truncated: bool = False
+        answer_attempts: int = 0
+        refusal_source: Optional[str] = None
         error: Optional[str] = None
         citations: List[Citation] = field(default_factory=list)
         verified_citations_count: int = 0

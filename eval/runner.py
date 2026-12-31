@@ -104,6 +104,8 @@ def evaluate_configuration(
     wrong_refusals = 0
     truncated_answers = 0
     rerankers_used: Counter = Counter()
+    second_tries = 0
+    refusal_sources: Counter = Counter()
     judged_faithfulness: List[float] = []
     judged_correctness: Counter = Counter()
     latencies_ms: List[float] = []
@@ -196,6 +198,9 @@ def evaluate_configuration(
         reranker_used = response.effective_settings.get("reranker_used", "none")
         rerankers_used[reranker_used] += 1
         truncated_answers += int(response.answer_truncated)
+        second_tries += int(response.answer_attempts > 1)
+        if response.refusal_source:
+            refusal_sources[response.refusal_source] += 1
 
         all_fact_scores.append(fact_score)
         if faith_score is not None:
@@ -239,6 +244,8 @@ def evaluate_configuration(
                 "should_abstain": should_abstain,
                 "wrong_refusal": response.abstained and not should_abstain,
                 "answer_truncated": response.answer_truncated,
+                "answer_attempts": response.answer_attempts,
+                "refusal_source": response.refusal_source,
                 "reranker_used": reranker_used,
                 "recall_at_1": r1,
                 "recall_at_3": r3,
@@ -287,6 +294,8 @@ def evaluate_configuration(
         "wrong_refusals": wrong_refusals,
         "truncated_answers": truncated_answers,
         "rerankers_used": dict(rerankers_used),
+        "second_tries": second_tries,
+        "refusal_sources": dict(refusal_sources),
         # Answerable questions only. None if there was no judge.
         "judged_correctness": (
             {name: judged_correctness[name] for name in ("correct", "partial", "wrong")} if judge else None
@@ -541,6 +550,16 @@ def format_markdown_report(
         ]
         if cut_off:
             lines += ["", f"Cut off by the {MAX_OUTPUT_TOKENS}-token limit: {', '.join(cut_off)}."]
+        for cfg in ABLATION_CONFIGS:
+            run = ablation_runs.get(cfg["name"])
+            if not run or "second_tries" not in run:
+                continue
+            sources = run.get("refusal_sources") or {}
+            lines += [
+                "",
+                f"{cfg['label']}: {run['second_tries']} questions needed a second answer attempt. Refusals: "
+                f"{sources.get('threshold', 0)} by the score threshold (no model call), {sources.get('model', 0)} by the model.",
+            ]
 
     lines.append("")
     return "\n".join(lines)
