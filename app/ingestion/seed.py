@@ -102,11 +102,11 @@ def preview_corpus_chunks() -> List[ChunkData]:
     return all_chunks
 
 
-def seed_corpus() -> IngestResponse:
-    """Initialize database schema and ingest all bundled corpus documents."""
+def seed_corpus(strict: bool = False) -> IngestResponse:
+    """Initialize database schema and ingest all bundled corpus documents (`strict`: see `ingest_documents`)."""
     init_db()
     docs = load_corpus_documents()
-    return ingest_documents(docs)
+    return ingest_documents(docs, strict=strict)
 
 
 if __name__ == "__main__":

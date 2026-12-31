@@ -474,6 +474,7 @@ def trigger_eval_run_endpoint(
             selected_config=selected,
             question_set=question_set,
             doc_id=doc_id,
+            answerer="extractive",
         )
     except ValueError as exc:
         raise HTTPException(status_code=400, detail=str(exc)) from exc

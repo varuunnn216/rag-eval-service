@@ -97,16 +97,20 @@ def ingest_documents(
     expires_at: Optional[str] = None,
     existing_session_chunks: int = 0,
     max_session_chunks: Optional[int] = None,
+    strict: bool = False,
 ) -> IngestResponse:
     """
     Chunk, embed, and upsert a batch of documents into PostgreSQL + pgvector.
 
     Idempotent: re-ingesting an existing document_id updates its metadata and
     replaces its chunks cleanly within a single transaction.
+
+    With `strict=True`, a failed embedding call or database write raises instead of
+    falling back to offline embeddings or the in-memory index.
     """
     cleanup_expired_sandbox_documents()
     settings = get_settings()
-    embedder = EmbeddingService()
+    embedder = EmbeddingService(strict=strict)
 
     all_chunks: List[ChunkData] = []
     doc_ids: List[str] = []
@@ -198,6 +202,8 @@ def ingest_documents(
                         ),
                     )
     except Exception:
+        if strict:
+            raise
         from app.retrieval.hybrid import register_in_memory_documents
 
         register_in_memory_documents(documents)

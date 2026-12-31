@@ -95,17 +95,24 @@ Measured from [`eval/reports/latest_eval_report.md`](eval/reports/latest_eval_re
 ## Tests and evals
 
 ```bash
-# Run the automated evaluation harness (writes JSON + Markdown reports to eval/reports/)
-python3 -m eval.runner
+# Free offline evaluation: extractive stand-in, no API calls, no database (writes to eval/reports/)
+python3 -m eval.runner --answerer extractive
+
+# Real evaluation: Gemini writes the answers and embeddings (uses your API quota).
+# Stops with an error, and writes no report, if the key is missing or any call fails.
+python3 -m eval.runner --answerer gemini --reranker cross-encoder
 
 # Run all offline unit tests (config, chunker, retrieval, eval metrics, security helpers, ...);
-# live HTTP tests are skipped when no server is reachable at BASE_URL
-python3 -m unittest discover -s tests -v
+# live HTTP tests are skipped when no server is reachable at BASE_URL.
+# The placeholder key overrides a real one in .env, so the tests can't call Gemini.
+GEMINI_API_KEY=your_gemini_api_key_here python3 -m unittest discover -s tests -v
 
 # Run live HTTP regression and security tests against a running server
 BASE_URL=http://127.0.0.1:8000 python3 tests/regression.py
 BASE_URL=http://127.0.0.1:8000 python3 -m unittest tests/test_security.py -v
 ```
+
+`--reranker` accepts `cross-encoder`, `gemini` or `lexical` and stops if that one isn't available. The default is `cross-encoder` for Gemini runs and `lexical` for extractive runs. Add `--config hybrid_rrf_rerank` to run one retrieval setup instead of all four.
 
 ## Limitations and what I would do next
 - **Multi-hop accuracy (37.4%, measured with the extractive stand-in):** The real figure with Gemini is unknown. Single-pass retrieval may struggle on questions requiring synthesis across distant sections; adding iterative query decomposition or parent-document expansion would improve multi-hop synthesis.

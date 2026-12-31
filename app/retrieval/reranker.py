@@ -24,6 +24,13 @@ _STOPWORDS = {
     "who", "why", "with", "would", "you", "your",
 }
 
+RERANKER_NAMES = ("cross-encoder", "gemini", "lexical")
+
+
+class RerankerUnavailableError(RuntimeError):
+    """Raised when an explicitly chosen reranker can't be used."""
+
+
 _cross_encoder_instance: Any = None
 _cross_encoder_failed: bool = False
 
@@ -162,6 +169,31 @@ def compute_pair_interaction_score(
     return round(min(1.0, float(raw_score)), 6)
 
 
+def _gemini_reranker_key(settings: Any) -> Optional[str]:
+    """Return the API key if Gemini reranking is switched on and configured, else None."""
+    if env_flag("DISABLE_NEURAL_RERANKER") or env_flag("DISABLE_GEMINI_RERANKER"):
+        return None
+    key = (getattr(settings, "gemini_api_key", "") or "").strip()
+    return key if key and key != "your_gemini_api_key_here" else None
+
+
+def ensure_reranker_available(name: str) -> None:
+    """Raise unless reranker `name` can be used. Makes no API call."""
+    if name not in RERANKER_NAMES:
+        raise ValueError(f"Unknown reranker {name!r}; expected one of: {', '.join(RERANKER_NAMES)}")
+    settings = get_settings()
+    if name == "cross-encoder" and _get_cross_encoder(settings.reranker_model) is None:
+        raise RerankerUnavailableError(
+            f"The cross-encoder reranker ({settings.reranker_model}) could not be loaded. Install "
+            "requirements-local.txt, check the model can be downloaded, and unset DISABLE_NEURAL_RERANKER."
+        )
+    if name == "gemini" and _gemini_reranker_key(settings) is None:
+        raise RerankerUnavailableError(
+            "The Gemini reranker needs GEMINI_API_KEY, and DISABLE_GEMINI_RERANKER and "
+            "DISABLE_NEURAL_RERANKER must be off."
+        )
+
+
 def _sigmoid(x: float) -> float:
     if x >= 0:
         z = math.exp(-x)
@@ -198,12 +230,8 @@ def _gemini_semantic_rerank(
     Use Gemini Flash as a semantic cross-encoder fallback when local CrossEncoder
     is unavailable. Returns {chunk_id: score in [0.0, 1.0]} or None on failure.
     """
-    if env_flag("DISABLE_NEURAL_RERANKER"):
-        return None
-    if env_flag("DISABLE_GEMINI_RERANKER"):
-        return None
-    key = (getattr(settings, "gemini_api_key", "") or "").strip()
-    if not key or key == "your_gemini_api_key_here":
+    key = _gemini_reranker_key(settings)
+    if key is None:
         return None
 
     top_slice = candidates[:10]
@@ -273,19 +301,28 @@ def rerank_chunks(
     candidates: List[RetrievedChunk],
     top_k: int = 5,
     expanded_queries: Optional[List[str]] = None,
+    reranker: Optional[str] = None,
+    used_out: Optional[List[str]] = None,
 ) -> List[RetrievedChunk]:
     """
-    Re-score and sort candidate chunks using the local CrossEncoder (or cross-interaction scorer).
+    Re-score and sort candidate chunks. By default uses the first reranker available: local
+    CrossEncoder, then Gemini, then the word-overlap scorer. Naming one in `reranker` uses
+    only that one and raises `RerankerUnavailableError` if it can't run.
+    The name of the reranker that produced the scores is appended to `used_out`.
     Preserves upstream dense, sparse, and RRF scores while setting `rerank_score` and `final_score`.
     """
     if not candidates:
         return []
 
     settings = get_settings()
-    model = _get_cross_encoder(settings.reranker_model)
+    if reranker is not None:
+        ensure_reranker_available(reranker)
+    model = _get_cross_encoder(settings.reranker_model) if reranker in (None, "cross-encoder") else None
+    used = "lexical"
     reranked: List[RetrievedChunk] = [c.clone() for c in candidates]
 
     if model is not None:
+        used = "cross-encoder"
         contextual_docs = [
             truncate_passage_for_reranker(
                 format_contextual_chunk_text(c.document_title, c.heading, c.content, linearize=True),
@@ -309,8 +346,13 @@ def rerank_chunks(
             chunk.rerank_score = rounded
             chunk.final_score = rounded
     else:
-        gemini_scores = _gemini_semantic_rerank(query, reranked, settings)
+        gemini_scores = (
+            _gemini_semantic_rerank(query, reranked, settings) if reranker in (None, "gemini") else None
+        )
+        if gemini_scores is None and reranker == "gemini":
+            raise RerankerUnavailableError("The Gemini reranker call failed or returned no usable scores.")
         if gemini_scores is not None:
+            used = "gemini"
             for chunk in reranked:
                 score = gemini_scores.get(chunk.chunk_id, 0.0)
                 chunk.rerank_score = score
@@ -340,6 +382,9 @@ def rerank_chunks(
                 score = compute_pair_interaction_score(query, chunk, token_idf=token_idf)
                 chunk.rerank_score = score
                 chunk.final_score = score
+
+    if used_out is not None:
+        used_out.append(used)
 
     reranked.sort(
         key=lambda c: (

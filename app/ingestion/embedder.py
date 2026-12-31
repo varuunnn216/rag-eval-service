@@ -98,13 +98,21 @@ def _deterministic_feature_embedding(text: str, dim: int = 768) -> List[float]:
     return _normalize_vector(vec)
 
 
+class EmbeddingError(RuntimeError):
+    """Raised in strict mode when Gemini embeddings fail."""
+
+
 _EMBEDDING_CACHE: Dict[Tuple[str, int, str, str], List[float]] = {}
 
 
 class EmbeddingService:
-    """Generates L2-normalized document and query embeddings using Gemini API with offline fallback."""
+    """
+    Generates L2-normalized document and query embeddings using Gemini API with offline fallback.
+    With `strict=True` a failed Gemini call raises `EmbeddingError` instead of falling back.
+    """
 
-    def __init__(self) -> None:
+    def __init__(self, strict: bool = False) -> None:
+        self.strict = strict
         self.settings = get_settings()
         self.dim = self.settings.embedding_dim
         self.model = self.settings.embedding_model
@@ -199,6 +207,8 @@ class EmbeddingService:
                         batch = missing_texts[start : start + batch_size]
                         computed.extend(self._rest_embed_batch(batch, "RETRIEVAL_DOCUMENT"))
                 except Exception as exc:
+                    if self.strict:
+                        raise EmbeddingError(f"Gemini document embeddings failed: {exc}") from exc
                     logger.warning("Gemini embed_documents failed (%s); using deterministic fallback.", exc)
                     computed = [_deterministic_feature_embedding(t, self.dim) for t in missing_texts]
 
@@ -235,6 +245,8 @@ class EmbeddingService:
             try:
                 vec = self._rest_embed_single(query, "RETRIEVAL_QUERY")
             except Exception as exc:
+                if self.strict:
+                    raise EmbeddingError(f"Gemini query embedding failed: {exc}") from exc
                 logger.warning("Gemini embed_query failed (%s); using deterministic fallback.", exc)
                 vec = _deterministic_feature_embedding(query, self.dim)
 

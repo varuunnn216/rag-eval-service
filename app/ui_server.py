@@ -646,6 +646,7 @@ class RAGWebRequestHandler(BaseHTTPRequestHandler):
                         selected_config=selected_cfg,
                         question_set=question_set,
                         doc_id=doc_id,
+                        answerer="extractive",
                     )
                 )
                 return

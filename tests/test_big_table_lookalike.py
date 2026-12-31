@@ -1,6 +1,7 @@
 import os
 import unittest
 from pathlib import Path
+from unittest import mock
 
 from app.generation.generator import (
     ABSTENTION_MESSAGE,
@@ -12,14 +13,16 @@ from app.ingestion.chunker import chunk_document, estimate_token_count, lineariz
 from app.ingestion.service import ingest_documents
 from app.retrieval.reranker import truncate_passage_for_reranker
 from app.schemas import AskRequest, DocumentInput, RetrievedChunk
-from eval.runner import _grounded_eval_synthesizer
+from eval.answerers import _grounded_eval_synthesizer
 
 
 class TestBigTableAndLookalike(unittest.TestCase):
     @classmethod
     def setUpClass(cls) -> None:
-        os.environ["DISABLE_NEURAL_RERANKER"] = "1"
-        os.environ["DISABLE_GEMINI_EMBEDDINGS"] = "1"
+        # patch.dict restores the caller's own values, so later tests stay offline if they were.
+        env = mock.patch.dict(os.environ, {"DISABLE_NEURAL_RERANKER": "1", "DISABLE_GEMINI_EMBEDDINGS": "1"})
+        env.start()
+        cls.addClassCleanup(env.stop)
         md_path = Path(__file__).resolve().parent.parent / "data" / "corpus" / "14_meridian_transit_handbook.md"
         cls.meridian_md = md_path.read_text(encoding="utf-8")
         ingest_documents(
@@ -32,11 +35,6 @@ class TestBigTableAndLookalike(unittest.TestCase):
                 )
             ]
         )
-
-    @classmethod
-    def tearDownClass(cls) -> None:
-        os.environ.pop("DISABLE_NEURAL_RERANKER", None)
-        os.environ.pop("DISABLE_GEMINI_EMBEDDINGS", None)
 
     def tearDown(self) -> None:
         set_custom_llm_caller(None)

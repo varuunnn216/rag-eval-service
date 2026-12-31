@@ -578,8 +578,12 @@ def _single_query_candidates(
     settings: Any,
     session_id: Optional[str] = None,
     scope_mode: str = "all",
+    strict: bool = False,
 ) -> List[RetrievedChunk]:
-    """Run dense, sparse, or hybrid retrieval for a single query string."""
+    """
+    Run dense, sparse, or hybrid retrieval for a single query string.
+    `strict` raises on a database or embedding failure instead of using the in-memory index.
+    """
     try:
         with get_db_connection() as conn:
             if mode == "dense":
@@ -621,6 +625,8 @@ def _single_query_candidates(
                 top_n=pool_size,
             )
     except Exception:
+        if strict:
+            raise
         if mode == "dense":
             q_vec = embedder.embed_query(query)
             return _in_memory_dense_search(
@@ -708,18 +714,23 @@ def retrieve_candidates_with_timing(
     expanded_queries_out: Optional[List[str]] = None,
     session_id: Optional[str] = None,
     scope_mode: str = "all",
+    reranker: Optional[str] = None,
+    reranker_used_out: Optional[List[str]] = None,
+    strict: bool = False,
 ) -> Tuple[List[RetrievedChunk], float, float]:
     """
     Execute retrieval in `dense`, `sparse`, or `hybrid` (RRF) mode, with optional
     query expansion and cross-encoder reranking over the candidate pool.
     Returns `(top_k_chunks, retrieval_latency_ms, rerank_latency_ms)`.
+    `reranker` and `reranker_used_out` are passed to `rerank_chunks`; `strict` raises on
+    a database or embedding failure.
     """
     from app.retrieval.query_expansion import expand_query
 
     t0 = time.perf_counter()
     settings = get_settings()
     pool_size = max(top_k, candidate_pool)
-    embedder = EmbeddingService()
+    embedder = EmbeddingService(strict=strict)
     clean_doc_ids = [d for d in (document_ids or []) if d and d != "all"] or None
 
     rewrites = expand_query(query) if query_expansion else []
@@ -731,7 +742,7 @@ def retrieve_candidates_with_timing(
         per_query_lists = [
             _single_query_candidates(
                 q_str, mode, pool_size, embedder, clean_doc_ids, min_sparse_score, settings,
-                session_id=session_id, scope_mode=scope_mode,
+                session_id=session_id, scope_mode=scope_mode, strict=strict,
             )
             for q_str in [query, *rewrites]
         ]
@@ -741,7 +752,7 @@ def retrieve_candidates_with_timing(
     else:
         candidates = _single_query_candidates(
             query, mode, pool_size, embedder, clean_doc_ids, min_sparse_score, settings,
-            session_id=session_id, scope_mode=scope_mode,
+            session_id=session_id, scope_mode=scope_mode, strict=strict,
         )
 
     retrieval_ms = round((time.perf_counter() - t0) * 1000.0, 2)
@@ -752,6 +763,8 @@ def retrieve_candidates_with_timing(
             candidates=candidates,
             top_k=top_k,
             expanded_queries=rewrites,
+            reranker=reranker,
+            used_out=reranker_used_out,
         )
         rerank_ms = round((time.perf_counter() - t_rerank) * 1000.0, 2)
     else:

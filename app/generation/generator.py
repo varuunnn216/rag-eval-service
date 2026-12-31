@@ -5,7 +5,7 @@ import json
 import logging
 import re
 import time
-from typing import Callable, Dict, List, Optional, Tuple
+from typing import Any, Callable, Dict, List, Optional, Tuple
 import urllib.error
 import urllib.request
 
@@ -41,14 +41,16 @@ class LLMGenerationError(RuntimeError):
     """Raised when the Gemini LLM call fails or GEMINI_API_KEY is missing."""
 
 
-# Optional hook for injecting a custom LLM client in tests; defaults to real Gemini API call.
-_custom_llm_caller: Optional[Callable[[str, str], Tuple[str, int, int]]] = None
+# `(prompt, system_prompt) -> (text, prompt_tokens, completion_tokens)`
+LLMCaller = Callable[[str, str], Tuple[str, int, int]]
+
+# Process-wide hook for unit tests only. It affects every request in the process, so
+# application code must pass `llm_caller` to `answer_question` instead.
+_custom_llm_caller: Optional[LLMCaller] = None
 
 
-def set_custom_llm_caller(
-    caller: Optional[Callable[[str, str], Tuple[str, int, int]]]
-) -> None:
-    """Register or clear a custom LLM callable `(prompt, system_prompt) -> (text, prompt_tok, completion_tok)`."""
+def set_custom_llm_caller(caller: Optional[LLMCaller]) -> None:
+    """Register or clear the process-wide LLM callable (unit tests only, see above)."""
     global _custom_llm_caller
     _custom_llm_caller = caller
 
@@ -256,14 +258,28 @@ def call_gemini_llm(
     temperature: Optional[float] = None,
 ) -> Tuple[str, int, int]:
     """
-    Execute a real Gemini API call.
+    Generate an answer with Gemini, or with the unit-test hook if one is registered.
     Returns `(answer_text, prompt_tokens, completion_tokens)`.
-    Raises `LLMGenerationError` if GEMINI_API_KEY is missing or the API call fails.
-    Never silently falls back to pasting chunks.
     """
     if _custom_llm_caller is not None:
         return _custom_llm_caller(prompt, system_prompt)
+    return request_gemini(prompt, system_prompt, model_override, temperature)
 
+
+def request_gemini(
+    prompt: str,
+    system_prompt: str = SYSTEM_PROMPT,
+    model_override: Optional[str] = None,
+    temperature: Optional[float] = None,
+    allow_model_fallback: bool = True,
+) -> Tuple[str, int, int]:
+    """
+    Execute a real Gemini API call.
+    Returns `(answer_text, prompt_tokens, completion_tokens)`.
+    Raises `LLMGenerationError` if GEMINI_API_KEY is missing or the API call fails.
+    Never silently falls back to pasting chunks. With `allow_model_fallback=False` it
+    also never answers with a different model than the one requested.
+    """
     settings = get_settings()
     key = (settings.gemini_api_key or "").strip()
     if not key or key == "your_gemini_api_key_here":
@@ -313,7 +329,7 @@ def call_gemini_llm(
 
     # Direct REST call to Gemini Generative Language API (with thinkingBudget: 0 for low latency)
     models_to_try = [model_name]
-    if "gemini-3.5-flash-lite" not in models_to_try:
+    if allow_model_fallback and "gemini-3.5-flash-lite" not in models_to_try:
         models_to_try.append("gemini-3.5-flash-lite")
 
     body = None
@@ -703,7 +719,13 @@ def _expand_with_section_neighbors(
     return out
 
 
-def answer_question(request: AskRequest, session_id: Optional[str] = None) -> AskResponse:
+def answer_question(
+    request: AskRequest,
+    session_id: Optional[str] = None,
+    llm_caller: Optional[LLMCaller] = None,
+    reranker: Optional[str] = None,
+    strict: bool = False,
+) -> AskResponse:
     """
     End-to-end RAG pipeline:
     1. Retrieve + rerank candidate chunks (with optional document scope filter)
@@ -711,10 +733,27 @@ def answer_question(request: AskRequest, session_id: Optional[str] = None) -> As
     3. Call real Gemini LLM — never silently fall back to pasting chunks
     4. Perform claim-level citation verification ("Verified X/Y citations")
     5. Log full per-request telemetry
+
+    `llm_caller` answers this one call instead of Gemini; other requests are unaffected.
+    `reranker` forces one reranker (see `RERANKER_NAMES`); None picks the first available.
+    `strict` raises on any embedding, database or LLM failure instead of degrading, so an
+    evaluation can't score a failure as if it were an answer.
     """
+
+    def _generate(user_prompt: str) -> Tuple[str, int, int]:
+        if llm_caller is not None:
+            return llm_caller(user_prompt, SYSTEM_PROMPT)
+        return call_gemini_llm(
+            user_prompt,
+            SYSTEM_PROMPT,
+            model_override=request.llm_model,
+            temperature=request.temperature,
+        )
+
     t_start = time.perf_counter()
     settings = get_settings()
     expanded_queries: List[str] = []
+    rerankers_used: List[str] = []
     raw_chunks, retrieval_ms, rerank_ms = retrieve_candidates_with_timing(
         query=request.question,
         mode=request.mode,
@@ -726,6 +765,9 @@ def answer_question(request: AskRequest, session_id: Optional[str] = None) -> As
         expanded_queries_out=expanded_queries,
         session_id=session_id,
         scope_mode=getattr(request, "scope_mode", "all"),
+        reranker=reranker,
+        reranker_used_out=rerankers_used,
+        strict=strict,
     )
 
     annotated_chunks, selected_chunks, abstain_pre_llm = select_context_chunks(
@@ -740,6 +782,7 @@ def answer_question(request: AskRequest, session_id: Optional[str] = None) -> As
         "top_k": request.top_k,
         "candidate_pool": max(request.top_k, request.candidate_pool),
         "use_reranker": request.use_reranker,
+        "reranker_used": rerankers_used[0] if rerankers_used else "none",
         "query_expansion": request.query_expansion,
         "document_ids": request.document_ids or [],
         "rerank_min_score": (
@@ -825,13 +868,10 @@ def answer_question(request: AskRequest, session_id: Optional[str] = None) -> As
     full_prompt_display = f"[System Instruction]\n{SYSTEM_PROMPT}\n\n[User Prompt]\n{prompt}"
     t_gen = time.perf_counter()
     try:
-        raw_answer, prompt_tok, completion_tok = call_gemini_llm(
-            prompt,
-            SYSTEM_PROMPT,
-            model_override=request.llm_model,
-            temperature=request.temperature,
-        )
+        raw_answer, prompt_tok, completion_tok = _generate(prompt)
     except LLMGenerationError as exc:
+        if strict:
+            raise
         gen_ms = round((time.perf_counter() - t_gen) * 1000.0, 2)
         total_ms = round((time.perf_counter() - t_start) * 1000.0, 2)
         err_msg = str(exc)
@@ -892,12 +932,7 @@ def answer_question(request: AskRequest, session_id: Optional[str] = None) -> As
             fallback_display = f"[System Instruction]\n{SYSTEM_PROMPT}\n\n[User Prompt]\n{fallback_prompt}"
             try:
                 t_retry = time.perf_counter()
-                retry_raw, retry_p_tok, retry_c_tok = call_gemini_llm(
-                    fallback_prompt,
-                    SYSTEM_PROMPT,
-                    model_override=request.llm_model,
-                    temperature=request.temperature,
-                )
+                retry_raw, retry_p_tok, retry_c_tok = _generate(fallback_prompt)
                 gen_ms = round(gen_ms + (time.perf_counter() - t_retry) * 1000.0, 2)
                 prompt_tok += retry_p_tok
                 completion_tok += retry_c_tok
@@ -915,8 +950,10 @@ def answer_question(request: AskRequest, session_id: Optional[str] = None) -> As
                 else:
                     selected_chunks = fallback_chunks
                     llm_chunks = fallback_chunks
-            except LLMGenerationError:
-                pass
+            except LLMGenerationError as exc:
+                if strict:
+                    raise
+                logger.warning("Adaptive retry failed; keeping the refusal: %s", exc)
 
     if _is_abstain_text(raw_answer):
         if fallback_used == "lexical_evidence":
