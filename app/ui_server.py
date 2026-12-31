@@ -51,6 +51,7 @@ from app.security import (
     check_login_rate_limit,
     check_rate_limit,
     create_admin_session_value,
+    forwarded_proto_is_https,
     friendly_error_payload,
     get_or_create_visitor_session,
     is_admin_authenticated,
@@ -210,7 +211,7 @@ class RAGWebRequestHandler(BaseHTTPRequestHandler):
         self.wfile.flush()
 
     def _visitor_session(self) -> tuple[str, Dict[str, str]]:
-        is_https = (self.headers.get("X-Forwarded-Proto") or "").lower() == "https" or os.getenv("VERCEL") == "1"
+        is_https = forwarded_proto_is_https(self.headers.get("X-Forwarded-Proto")) or os.getenv("VERCEL") == "1"
         sid, set_cookie = get_or_create_visitor_session(self.headers, is_https=is_https)
         extra = {"Set-Cookie": set_cookie} if set_cookie else {}
         return sid, extra
@@ -356,7 +357,7 @@ class RAGWebRequestHandler(BaseHTTPRequestHandler):
                 if not verify_admin_token(token):
                     self._send_json({"detail": "Invalid admin token"}, status=401)
                     return
-                is_https = (self.headers.get("X-Forwarded-Proto") or "").lower() == "https"
+                is_https = forwarded_proto_is_https(self.headers.get("X-Forwarded-Proto"))
                 cookie_hdr = build_session_cookie_header(create_admin_session_value(), secure=is_https)
                 self._send_json(
                     {"authenticated": True, "is_admin": True},
@@ -366,7 +367,7 @@ class RAGWebRequestHandler(BaseHTTPRequestHandler):
                 return
 
             if path == "/api/v1/admin/logout":
-                is_https = (self.headers.get("X-Forwarded-Proto") or "").lower() == "https"
+                is_https = forwarded_proto_is_https(self.headers.get("X-Forwarded-Proto"))
                 cookie_hdr = build_session_cookie_header("", max_age=0, secure=is_https)
                 self._send_json(
                     {"authenticated": False, "is_admin": False},

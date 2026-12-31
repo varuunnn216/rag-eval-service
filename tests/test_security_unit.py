@@ -10,6 +10,7 @@ from app.security import (
     SANDBOX_MAX_FILE_BYTES,
     create_visitor_session_id,
     create_visitor_session_value,
+    forwarded_proto_is_https,
     get_allowed_origins,
     verify_admin_session_value,
     parse_cookies,
@@ -54,6 +55,16 @@ class TestSecurityUnit(unittest.TestCase):
                 origins = get_allowed_origins()
                 self.assertIn("https://rag-eval-service.vercel.app", origins)
                 self.assertNotIn("*", origins)
+
+    def test_forwarded_proto_uses_first_entry(self) -> None:
+        self.assertTrue(forwarded_proto_is_https("https"))
+        self.assertTrue(forwarded_proto_is_https(" HTTPS "))
+        self.assertTrue(forwarded_proto_is_https("https, http"))
+        self.assertTrue(forwarded_proto_is_https("https,http"))
+        self.assertFalse(forwarded_proto_is_https("http, https"))
+        self.assertFalse(forwarded_proto_is_https("http"))
+        self.assertFalse(forwarded_proto_is_https(""))
+        self.assertFalse(forwarded_proto_is_https(None))
 
     def test_parse_cookies_handles_empty_and_equals_in_value(self) -> None:
         self.assertEqual(parse_cookies(None), {})

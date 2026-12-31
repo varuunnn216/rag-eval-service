@@ -291,6 +291,17 @@ def get_or_create_visitor_session(
 _CONTROL_CHAR_RE = re.compile(r"[\x00-\x08\x0b\x0c\x0e-\x1f\x7f]")
 
 
+def forwarded_proto_is_https(header_value: Optional[str]) -> bool:
+    """
+    True if an `X-Forwarded-Proto` header says the client used HTTPS.
+
+    Proxy chains can send a comma-separated list ("https, http"); the first
+    entry is the client-facing scheme, so only that one is checked.
+    """
+    first = (header_value or "").split(",", 1)[0]
+    return first.strip().lower() == "https"
+
+
 def strip_control_chars(text: str) -> str:
     """Remove ASCII control characters while preserving tabs and newlines."""
     return _CONTROL_CHAR_RE.sub("", text or "")

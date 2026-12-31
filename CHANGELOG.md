@@ -3,6 +3,7 @@
 All notable documentation and repository updates to `rag-eval-service` are documented in this file.
 
 ## Unreleased
+- Session cookies now get the `Secure` flag when `X-Forwarded-Proto` is a proxy-chain list such as `https, http` (only the first, client-facing entry is checked) instead of being sent without it.
 - `ALLOWED_ORIGINS` entries now have trailing slashes stripped (browsers never send one in `Origin`) and duplicates removed; a value with no usable origin (e.g. only `*`) falls back to the defaults instead of blocking every origin.
 - `POST /api/v1/eval/questions/bulk` now treats a single-string `ids` as one id (it was split into one-character ids and updated nothing) and returns a 400 for any other non-list value.
 - Eval questions given `key_facts` or `expected_chunk_ids` as a single string (e.g. `"12 days"`) now store it as one item instead of splitting it into characters; other non-list values are rejected with a 400.

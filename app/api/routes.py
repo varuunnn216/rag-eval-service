@@ -40,6 +40,7 @@ from app.security import (
     create_admin_session_value,
     create_visitor_session_id,
     create_visitor_session_value,
+    forwarded_proto_is_https,
     is_admin_authenticated,
     sanitize_ask_payload_for_demo,
     sanitize_documents_for_demo,
@@ -76,8 +77,8 @@ def _require_admin(request: Request) -> None:
 
 
 def _is_https_request(request: Request) -> bool:
-    proto = (request.headers.get("x-forwarded-proto") or request.url.scheme or "").lower()
-    return proto == "https" or os.getenv("VERCEL") == "1"
+    proto = request.headers.get("x-forwarded-proto") or request.url.scheme
+    return forwarded_proto_is_https(proto) or os.getenv("VERCEL") == "1"
 
 
 def _resolve_visitor_session(request: Request, response: Optional[Response] = None) -> str:
