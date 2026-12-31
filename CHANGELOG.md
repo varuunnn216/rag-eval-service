@@ -3,6 +3,7 @@
 All notable documentation and repository updates to `rag-eval-service` are documented in this file.
 
 ## Unreleased
+- Added a GitHub Actions workflow that runs the offline tests and the extractive evaluation on every pull request, with no API key.
 - `python -m eval.runner` now takes `--answerer gemini|extractive`, `--reranker cross-encoder|gemini|lexical`, `--config` and `--output-dir`. A Gemini run stops, and writes no report, on a missing key, an unavailable reranker or any failed answer, embedding or database call, including the adaptive retry. The extractive run makes no API calls and no longer touches the database.
 - The evaluation passes its answerer to `answer_question` per call instead of swapping it in process-wide, so an evaluation on the server can no longer change live `/ask` answers.
 - `/ask` responses report the reranker that ran in `effective_settings.reranker_used`.

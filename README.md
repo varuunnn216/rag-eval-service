@@ -112,12 +112,13 @@ BASE_URL=http://127.0.0.1:8000 python3 tests/regression.py
 BASE_URL=http://127.0.0.1:8000 python3 -m unittest tests/test_security.py -v
 ```
 
+Every pull request runs the offline tests and the extractive evaluation in [GitHub Actions](.github/workflows/ci.yml), without an API key.
+
 `--reranker` accepts `cross-encoder`, `gemini` or `lexical` and stops if that one isn't available. The default is `cross-encoder` for Gemini runs and `lexical` for extractive runs. Add `--config hybrid_rrf_rerank` to run one retrieval setup instead of all four.
 
 ## Limitations and what I would do next
 - **Multi-hop accuracy (37.4%, measured with the extractive stand-in):** The real figure with Gemini is unknown. Single-pass retrieval may struggle on questions requiring synthesis across distant sections; adding iterative query decomposition or parent-document expansion would improve multi-hop synthesis.
 - **Reranking latency (747 ms):** Reranking added ~740 ms per query in the published run. That run mixed rerankers without recording which, so the cause needs measuring again.
-- **CI workflow:** Add a GitHub Actions workflow to run `unittest` on every PR.
 
 ## Contributing
 See [CONTRIBUTING.md](CONTRIBUTING.md) for local setup and test commands.
