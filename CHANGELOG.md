@@ -3,6 +3,7 @@
 All notable documentation and repository updates to `rag-eval-service` are documented in this file.
 
 ## Unreleased
+- Sandbox uploads no longer send a request to Gemini for suggested questions when `GEMINI_API_KEY` is still the `.env.example` placeholder; this also stops the offline tests from contacting Gemini.
 - Gemini evaluation answers are cached in `eval/.cache/` by a hash of model, system prompt, temperature, output token limit and prompt; `--no-cache` skips it.
 - Evaluation reports now record the answer model, embeddings, reranker actually used, search backend, corpus size, date and commit. Gemini runs write to `latest_eval_report_gemini.*`, and a single-config run only merges into an existing report made with the same settings.
 - Faithfulness is now averaged over answered questions only (refusals used to count as 100%), and wrong refusals are reported separately.

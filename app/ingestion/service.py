@@ -29,7 +29,7 @@ def _generate_sandbox_suggestions(title: str, chunks: List[ChunkData]) -> List[s
     """Generate up to 3 suggested questions for a visitor-uploaded sandbox doc if Gemini is configured."""
     settings = get_settings()
     api_key = (settings.gemini_api_key or "").strip()
-    if not api_key or not chunks:
+    if not api_key or api_key == "your_gemini_api_key_here" or not chunks:
         return []
     excerpt = "\n\n".join(c.content[:400] for c in chunks[:3])[:1400]
     prompt = (
