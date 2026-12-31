@@ -206,10 +206,12 @@ class ReportTests(unittest.TestCase):
             "search_backend": "postgres", "corpus_documents": 1, "corpus_chunks": 2,
             "answer_model_versions": {"gemini-3.5-flash-lite-001": 3, "not recorded": 1},
             "judge_model_versions": {"gemini-3.5-flash-lite-001": 4},
+            "reranker_device": "cpu",
         }
         text = "\n".join(runner._format_metadata(metadata))
         self.assertIn("| Answer model versions returned | gemini-3.5-flash-lite-001 (3), not recorded (1) |", text)
         self.assertIn("| Judge model versions returned | gemini-3.5-flash-lite-001 (4) |", text)
+        self.assertIn("| Cross-encoder device | cpu |", text)
 
     def test_runs_merge_only_under_the_same_settings(self) -> None:
         self._run("sparse_only")

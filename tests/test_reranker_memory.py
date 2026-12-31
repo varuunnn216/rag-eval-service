@@ -45,6 +45,34 @@ class PredictTests(unittest.TestCase):
         self.assertEqual(model.predict.call_count, 1)
 
 
+class DeviceTests(unittest.TestCase):
+    def setUp(self) -> None:
+        for patcher in (
+            mock.patch.object(reranker, "_cross_encoder_instance", None),
+            mock.patch.object(reranker, "_cross_encoder_failed", False),
+            mock.patch.object(reranker, "env_flag", return_value=False),
+        ):
+            patcher.start()
+            self.addCleanup(patcher.stop)
+
+    def load(self, env: dict) -> mock.Mock:
+        with mock.patch.dict("os.environ", env), mock.patch("sentence_transformers.CrossEncoder") as cls:
+            cls.return_value.device = env.get("RERANKER_DEVICE") or "mps"
+            reranker._get_cross_encoder("m")
+        return cls
+
+    def test_reranker_device_cpu_is_passed_to_the_model(self) -> None:
+        self.assertEqual(self.load({"RERANKER_DEVICE": "cpu"}).call_args, mock.call("m", device="cpu"))
+        self.assertEqual(reranker.cross_encoder_device(), "cpu")
+
+    def test_unset_lets_the_library_choose(self) -> None:
+        self.assertEqual(self.load({"RERANKER_DEVICE": ""}).call_args, mock.call("m", device=None))
+        self.assertEqual(reranker.cross_encoder_device(), "mps")
+
+    def test_no_model_no_device(self) -> None:
+        self.assertIsNone(reranker.cross_encoder_device())
+
+
 class FreeGpuMemoryTests(unittest.TestCase):
     def test_never_raises(self) -> None:
         reranker._free_gpu_memory()

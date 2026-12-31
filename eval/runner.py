@@ -15,7 +15,12 @@ from typing import Any, Dict, List, Optional
 from app.config import env_flag, get_settings
 from app.generation.generator import MAX_OUTPUT_TOKENS, LLMGenerationError, answer_question
 from app.ingestion.embedder import EmbeddingError, embedding_label
-from app.retrieval.reranker import RERANKER_NAMES, RerankerUnavailableError, ensure_reranker_available
+from app.retrieval.reranker import (
+    RERANKER_NAMES,
+    RerankerUnavailableError,
+    cross_encoder_device,
+    ensure_reranker_available,
+)
 from app.schemas import AskRequest, RetrievalMode
 from eval.answerers import ANSWERER_NAMES, ExtractiveAnswerer, create_answerer
 from eval.budget import format_call_plan, max_gemini_calls
@@ -425,6 +430,7 @@ def _format_metadata(metadata: Dict[str, Any]) -> List[str]:
         f"| Answer model | {metadata['answer_model']} |",
         f"| Judge model | {metadata['judge_model'] or 'none (word-overlap scoring)'} |",
         f"| Reranker requested | {metadata['reranker_requested']} |",
+        *([f"| Cross-encoder device | {metadata['reranker_device']} |"] if metadata.get("reranker_device") else []),
         f"| Embeddings | {metadata['embeddings']} |",
         f"| Search backend | {metadata['search_backend']} |",
         f"| Corpus | {metadata['corpus_documents']} documents, {metadata['corpus_chunks']} chunks |",
@@ -652,7 +658,10 @@ def run_evaluation_suite(
         config_origins[cfg["name"]] = origin
 
     # Embeddings are re-read here because a fallback may have happened during the run.
-    metadata = {**origin, **comparable, "embeddings": embedding_label(), "configs": config_origins}
+    metadata = {
+        **origin, **comparable, "embeddings": embedding_label(), "configs": config_origins,
+        "reranker_device": cross_encoder_device(),
+    }
     if answer_source.name == "gemini":
         metadata.update(
             api_calls=answer_source.api_calls,

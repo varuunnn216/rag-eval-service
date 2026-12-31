@@ -259,6 +259,7 @@ class FullRunOverHttpTests(unittest.TestCase):
         self.assertEqual(report["metadata"]["embeddings"], "gemini-embedding-001")
         self.assertEqual(set(report["metadata"]["answer_model_versions"]), {"fake"})
         self.assertEqual(set(report["metadata"]["judge_model_versions"]), {"fake"})
+        self.assertRegex(report["metadata"]["reranker_device"], r"^(cpu|mps|cuda)")
         self.assertEqual(report["metadata"]["search_backend"], "postgres")
         self.assertEqual(sum(run["judged_correctness"].values()), 4)
         self.assertTrue(all(q["judge"]["claims"] for q in run["questions"] if not q["abstained"]))

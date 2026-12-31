@@ -3,6 +3,7 @@ from __future__ import annotations
 import json
 import logging
 import math
+import os
 import re
 import urllib.request
 from typing import Any, Dict, List, Optional, Tuple
@@ -50,7 +51,9 @@ def _get_cross_encoder(model_name: str) -> Optional[Any]:
     try:
         from sentence_transformers import CrossEncoder
 
-        _cross_encoder_instance = CrossEncoder(model_name)
+        # RERANKER_DEVICE=cpu keeps it off the GPU; unset, sentence-transformers picks the device.
+        device = os.getenv("RERANKER_DEVICE", "").strip() or None
+        _cross_encoder_instance = CrossEncoder(model_name, device=device)
         logger.info("Loaded local CrossEncoder reranker model: %s", model_name)
         return _cross_encoder_instance
     except Exception as exc:
@@ -61,6 +64,13 @@ def _get_cross_encoder(model_name: str) -> Optional[Any]:
         )
         _cross_encoder_failed = True
         return None
+
+
+def cross_encoder_device() -> Optional[str]:
+    """The device the loaded cross-encoder runs on (cpu, mps or cuda), or None if none is loaded."""
+    if _cross_encoder_instance is None:
+        return None
+    return str(getattr(_cross_encoder_instance, "device", "") or "") or None
 
 
 def _free_gpu_memory() -> None:
