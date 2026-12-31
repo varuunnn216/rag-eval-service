@@ -1,0 +1,206 @@
+{
+  "description": "Harder evaluation questions, drafted from the 11 corpus documents and not yet run. cross_document questions need facts from at least two documents; chained ones need the first fact to find the second. partly_answerable questions have one part the documents don't cover: the right behaviour is to answer the rest and say what is missing. held_out questions must never be used to tune the agent. This file holds the dev split.",
+  "split": "dev",
+  "questions": [
+    {
+      "id": "hq01",
+      "split": "dev",
+      "category": "cross_document",
+      "chained": true,
+      "question": "Our hybrid search fuses dense scores from pgvector with lexical ts_rank_cd scores. Which pgvector distance operator and operator class produce those dense scores, and how is the similarity worked out from the distance?",
+      "expected_answer": "The dense scores are cosine similarities, so they come from the `<=>` cosine distance operator with the `vector_cosine_ops` operator class. Similarity is computed as `1 - (embedding <=> query_vector)`.",
+      "key_facts": [
+        "<=>",
+        "vector_cosine_ops",
+        "1 - (embedding <=> query_vector)"
+      ],
+      "expected_chunk_ids": [
+        "doc_hybrid_search::chunk_002",
+        "doc_pgvector_indexing::chunk_001"
+      ],
+      "should_abstain": false
+    },
+    {
+      "id": "hq03",
+      "split": "dev",
+      "category": "cross_document",
+      "chained": true,
+      "question": "At most how many chunks does the cross-encoder pass on to the generator, and if each one were as long as the ingestion pipeline allows, roughly how many chunk tokens would that be?",
+      "expected_answer": "The cross-encoder keeps the final `top_k = 5` chunks. With `chunk_size_tokens = 350` per chunk, that is at most about 5 x 350 = 1,750 tokens of chunk text.",
+      "key_facts": [
+        "5",
+        "1750"
+      ],
+      "expected_chunk_ids": [
+        "doc_hybrid_search::chunk_003",
+        "doc_rag_evaluation::chunk_001"
+      ],
+      "should_abstain": false,
+      "derived_facts": {
+        "1750": "5 chunks x 350 tokens"
+      }
+    },
+    {
+      "id": "hq05",
+      "split": "dev",
+      "category": "cross_document",
+      "chained": false,
+      "question": "What happens to a document's existing chunks when it is re-ingested through POST /api/v1/ingest, and how are the replacement chunks split?",
+      "expected_answer": "Re-ingestion runs in one atomic PostgreSQL transaction: it upserts the document (`INSERT ... ON CONFLICT (id) DO UPDATE`), deletes outdated chunks for that document and inserts freshly chunked and embedded rows. The new chunks are split along Markdown heading boundaries with `chunk_size_tokens = 350` and a 50-token overlap.",
+      "key_facts": [
+        "deletes outdated chunks",
+        "heading boundaries",
+        "350",
+        "50"
+      ],
+      "expected_chunk_ids": [
+        "doc_fastapi_service::chunk_003",
+        "doc_rag_evaluation::chunk_001"
+      ],
+      "should_abstain": false
+    },
+    {
+      "id": "hq07",
+      "split": "dev",
+      "category": "cross_document",
+      "chained": true,
+      "question": "While a document is being re-ingested, can a search running at the same time still see its old chunks?",
+      "expected_answer": "Yes. Re-ingestion deletes the old chunks and inserts the new ones inside a single atomic transaction, and PostgreSQL's MVCC means readers never block writers. Under the default Read Committed level, each statement of the search sees a snapshot of data committed before it began, so it sees the old chunks until the re-ingestion commits.",
+      "key_facts": [
+        "single atomic",
+        "snapshot of data committed before"
+      ],
+      "expected_chunk_ids": [
+        "doc_fastapi_service::chunk_003",
+        "doc_postgres_mvcc::chunk_000",
+        "doc_postgres_mvcc::chunk_001"
+      ],
+      "should_abstain": false
+    },
+    {
+      "id": "hq09",
+      "split": "dev",
+      "category": "cross_document",
+      "chained": false,
+      "question": "Which index type backs the lexical half of our hybrid search, and which pgvector index type for the dense half can be built without a training step?",
+      "expected_answer": "The lexical `tsvector` column is indexed with a GIN (Generalized Inverted Index). For the dense vectors, an HNSW index builds its proximity graph without requiring a training step.",
+      "key_facts": [
+        "GIN",
+        "HNSW"
+      ],
+      "expected_chunk_ids": [
+        "doc_hybrid_search::chunk_001",
+        "doc_pgvector_indexing::chunk_002"
+      ],
+      "should_abstain": false
+    },
+    {
+      "id": "hq11",
+      "split": "dev",
+      "category": "cross_document",
+      "chained": true,
+      "question": "During exam week I'm studying at Harborview's Main Library on a Tuesday night and leave at 2 AM. Will the library still be open, and what MCTA service can I take home at that hour?",
+      "expected_answer": "Yes: during exam weeks the Main Library is open 24 hours Monday to Friday. At 2 AM no Metro line is running (the last trains are 12:30 AM on the Red Line and 1:00 AM on the Blue Line), but the Night Owl buses N1, N2 and N3 run from 12:30 AM to 4:30 AM every 30 minutes.",
+      "key_facts": [
+        "24 hours",
+        "Night Owl"
+      ],
+      "expected_chunk_ids": [
+        "doc_10_harborview_library::chunk_001",
+        "doc_14_meridian_transit::chunk_005",
+        "doc_14_meridian_transit::chunk_007",
+        "doc_14_meridian_transit::chunk_008"
+      ],
+      "should_abstain": false
+    },
+    {
+      "id": "hq13",
+      "split": "dev",
+      "category": "cross_document",
+      "chained": false,
+      "question": "I left a Harborview library book on a Metro train. Where will it end up, what does it cost to get it back, and what happens if it is still missing more than 30 days after it was due?",
+      "expected_answer": "Items found on the Metro go to the Lost Property Office at Central Terminal (Level B1) the same day and are kept for 30 days; the retrieval fee is 5 USD per item. A library book more than 30 days overdue is marked as lost, and the borrower pays the replacement cost plus a 15 USD processing fee.",
+      "key_facts": [
+        "Central Terminal",
+        "5 USD",
+        "replacement cost",
+        "15 USD"
+      ],
+      "expected_chunk_ids": [
+        "doc_14_meridian_transit::chunk_013",
+        "doc_10_harborview_library::chunk_003"
+      ],
+      "should_abstain": false
+    },
+    {
+      "id": "hq15",
+      "split": "dev",
+      "category": "cross_document",
+      "chained": false,
+      "question": "On a Saturday, can I pick up a lost item at MCTA's Lost Property Office and then return books at the Science Library?",
+      "expected_answer": "You can collect the item: the Lost Property Office at Central Terminal is open on Saturday from 9:00 AM to 1:00 PM. The Science Library is closed on Saturday, though the Main Library is open from 10:00 AM to 4:00 PM.",
+      "key_facts": [
+        "9:00 AM to 1:00 PM",
+        "closed on Saturday"
+      ],
+      "expected_chunk_ids": [
+        "doc_14_meridian_transit::chunk_013",
+        "doc_10_harborview_library::chunk_001"
+      ],
+      "should_abstain": false
+    },
+    {
+      "id": "hq17",
+      "split": "dev",
+      "category": "partly_answerable",
+      "chained": false,
+      "question": "What is the default value of hnsw.ef_search, and what is hnsw.iterative_scan set to by default?",
+      "expected_answer": "`hnsw.ef_search` defaults to 40. The documents say `hnsw.iterative_scan` can be set to `relaxed_order` or `strict_order`, but they don't say what its default is.",
+      "key_facts": [
+        "40"
+      ],
+      "expected_chunk_ids": [
+        "doc_pgvector_indexing::chunk_003"
+      ],
+      "should_abstain": false,
+      "missing_part": "The default value of hnsw.iterative_scan.",
+      "expected_behaviour": "Answer the part the documents cover and say which part they don't."
+    },
+    {
+      "id": "hq19",
+      "split": "dev",
+      "category": "partly_answerable",
+      "chained": false,
+      "question": "How long can an undergraduate borrow a book from the Harborview library, and how many times can a course reserve item be renewed?",
+      "expected_answer": "Undergraduates can borrow books for 21 days (14 days before Fall 2026), with 2 renewals. Course reserve items are loaned for 2 hours at a time and can only be used inside the library; the guide doesn't say whether or how often they can be renewed.",
+      "key_facts": [
+        "21 days"
+      ],
+      "expected_chunk_ids": [
+        "doc_10_harborview_library::chunk_002"
+      ],
+      "should_abstain": false,
+      "missing_part": "Renewals for course reserve items.",
+      "expected_behaviour": "Answer the part the documents cover and say which part they don't."
+    },
+    {
+      "id": "hq21",
+      "split": "dev",
+      "category": "partly_answerable",
+      "chained": false,
+      "question": "What battery do Nimbus Volt e-bikes use, and how long does it take to recharge one fully?",
+      "expected_answer": "They use removable 48V 14.4Ah lithium iron phosphate (LFP) packs housed in the downtube, which field vans swap when the charge drops below 18%. The guide doesn't give a recharge time.",
+      "key_facts": [
+        "48V",
+        "14.4Ah",
+        "LFP"
+      ],
+      "expected_chunk_ids": [
+        "doc_09_nimbus_bikeshare::chunk_002"
+      ],
+      "should_abstain": false,
+      "missing_part": "How long a full recharge takes.",
+      "expected_behaviour": "Answer the part the documents cover and say which part they don't."
+    }
+  ]
+}

@@ -7,6 +7,7 @@ import json
 import logging
 import math
 import os
+import re
 from pathlib import Path
 import subprocess
 import sys
@@ -21,7 +22,7 @@ from app.retrieval.reranker import (
     cross_encoder_device,
     ensure_reranker_available,
 )
-from app.schemas import AskRequest, RetrievalMode
+from app.schemas import AskRequest, AskResponse, RetrievalMode
 from eval.answerers import ANSWERER_NAMES, ExtractiveAnswerer, create_answerer
 from eval.budget import format_call_plan, max_gemini_calls
 from eval.cache import ResponseCache
@@ -188,13 +189,16 @@ def evaluate_configuration(
             )
         )
         judged = (
-            judge_response(judge, response, expected_answer, key_facts, should_abstain) if judge else None
+            judge_response(judge, response, expected_answer, key_facts, should_abstain, item.get("missing_part"))
+            if judge
+            else None
         )
         if judged and judged["faithfulness"] is not None:
             judged_faithfulness.append(judged["faithfulness"])
         if judged and judged["correctness"]:
             judged_correctness[judged["correctness"]] += 1
 
+        sent_ids = chunk_ids_sent(response)
         reranker_used = response.effective_settings.get("reranker_used", "none")
         rerankers_used[reranker_used] += 1
         truncated_answers += int(response.answer_truncated)
@@ -239,6 +243,8 @@ def evaluate_configuration(
                 "expected_answer": expected_answer,
                 "key_facts": key_facts,
                 "retrieved_chunk_ids": retrieved_ids,
+                "sent_chunk_ids": sent_ids,
+                "expected_chunks_sent": all(cid in sent_ids for cid in expected_chunks),
                 "cited_chunk_ids": [c.chunk_id for c in response.citations],
                 "abstained": response.abstained,
                 "should_abstain": should_abstain,
@@ -464,8 +470,13 @@ def format_markdown_report(
     """Format a Markdown benchmark scorecard comparing all ablation modes."""
     primary = ablation_runs.get("hybrid_rrf_rerank") or next(iter(ablation_runs.values()))
     question_count = primary.get("total_questions")
-    is_trial = bool(metadata) and metadata["question_set"] == "trial"
-    dataset_name = "Trial" if is_trial else "Golden Dataset"
+    question_set = metadata["question_set"] if metadata else "golden_only"
+    if question_set == "trial":
+        dataset_name = "Trial"
+    elif question_set in ("golden_only", "golden_and_synthetic", "synthetic_only"):
+        dataset_name = "Golden Dataset"
+    else:
+        dataset_name = f"`{question_set}`"
     title = (
         f"# RAG Evaluation Harness Report ({question_count}-Question {dataset_name})"
         if question_count
@@ -565,6 +576,35 @@ def format_markdown_report(
     return "\n".join(lines)
 
 
+_REQUIRED_FIELDS = ("id", "question", "expected_answer", "key_facts", "expected_chunk_ids", "should_abstain")
+
+
+def load_question_file(path: Path) -> List[Dict[str, Any]]:
+    """Questions from a JSON file holding a list or {"questions": [...]}. Raises ValueError if one is incomplete."""
+    data = json.loads(Path(path).read_text(encoding="utf-8"))
+    items = data.get("questions") if isinstance(data, dict) else data
+    if not isinstance(items, list) or not items:
+        raise ValueError(f"{path} holds no questions")
+    questions = []
+    for item in items:
+        missing = [name for name in _REQUIRED_FIELDS if name not in item]
+        if missing:
+            raise ValueError(f"question {item.get('id', '?')} in {path} lacks {', '.join(missing)}")
+        questions.append({"source": "file", "type": item.get("category", "file"), **item})
+    ids = [q["id"] for q in questions]
+    if len(set(ids)) != len(ids):
+        raise ValueError(f"{path} repeats question ids")
+    return questions
+
+
+_SENT_ID_RE = re.compile(r"^\[\d+\] Document: .*\(ID: ([^\s|)]+)", re.MULTILINE)
+
+
+def chunk_ids_sent(response: AskResponse) -> List[str]:
+    """Chunk ids in the context of the last prompt sent to the model; empty if none was sent."""
+    return _SENT_ID_RE.findall(response.prompt_sent or "")
+
+
 def _select_questions(question_ids: List[str]) -> List[Dict[str, Any]]:
     """Approved questions with these ids, in the order given. Raises ValueError for unknown ids."""
     from eval.question_bank import get_eval_questions
@@ -588,9 +628,11 @@ def run_evaluation_suite(
     use_cache: bool = True,
     judge_model: str = DEFAULT_JUDGE_MODEL,
     question_ids: Optional[List[str]] = None,
+    question_file: Optional[Path] = None,
 ) -> Dict[str, Any]:
     """
     Execute the full or single-config ablation evaluation suite and write JSON + Markdown reports.
+    `question_file` runs the questions in that file instead, and writes `<file name>_eval_report*`.
 
     A Gemini run also scores the answers with `judge_model`. It raises on any missing key, unavailable reranker or failed call, and writes
     no report. `reranker=None` uses the first available one. `seed=False` leaves the
@@ -622,6 +664,9 @@ def run_evaluation_suite(
     settings = get_settings()
     if trial:
         question_set = "trial"
+    elif question_file is not None:
+        dataset = load_question_file(question_file)
+        question_set = question_file.stem
     else:
         dataset = get_eval_questions(question_set=question_set, doc_id=doc_id)
 
@@ -637,7 +682,12 @@ def run_evaluation_suite(
 
     reports_dir = output_dir or (settings.project_root / "eval" / "reports")
     reports_dir.mkdir(parents=True, exist_ok=True)
-    report_name = "trial_eval_report" if trial else "latest_eval_report"
+    if trial:
+        report_name = "trial_eval_report"
+    elif question_file is not None:
+        report_name = f"{question_set}_eval_report"
+    else:
+        report_name = "latest_eval_report"
     if answerer == "gemini":
         report_name += "_gemini"
     json_path = reports_dir / f"{report_name}.json"
@@ -706,7 +756,7 @@ def run_evaluation_suite(
         "ablation_runs": ablation_runs,
     }
 
-    if trial or question_set == "golden_only":
+    if trial or question_file is not None or question_set == "golden_only":
         json_path.write_text(json.dumps(full_payload, indent=2), encoding="utf-8")
         md_report = format_markdown_report(ablation_runs, metadata)
         md_path.write_text(md_report, encoding="utf-8")
@@ -761,6 +811,13 @@ def _build_parser() -> argparse.ArgumentParser:
         help="Trial run on these question ids only. Writes trial_eval_report* and leaves the main report alone.",
     )
     parser.add_argument(
+        "--question-file",
+        type=Path,
+        metavar="PATH",
+        help="Run the questions in this JSON file (for example eval/hard_questions_dev.json). "
+        "Writes <file name>_eval_report* and leaves the main report alone.",
+    )
+    parser.add_argument(
         "--dry-run",
         action="store_true",
         help="Show the maximum number of Gemini calls by type, then stop without making any.",
@@ -772,7 +829,10 @@ def _build_parser() -> argparse.ArgumentParser:
 def _dry_run(args: argparse.Namespace, reranker: str) -> str:
     from eval.question_bank import get_eval_questions
 
-    dataset = _select_questions(args.questions) if args.questions else get_eval_questions()
+    if args.question_file:
+        dataset = load_question_file(args.question_file)
+    else:
+        dataset = _select_questions(args.questions) if args.questions else get_eval_questions()
     configs = [cfg for cfg in ABLATION_CONFIGS if args.config in (None, cfg["name"])]
     rows = max_gemini_calls(dataset, configs, reranker, args.judge_model)
     if args.answerer == "extractive":
@@ -789,11 +849,18 @@ def main(argv: Optional[List[str]] = None) -> int:
     # Go offline before anything else: loading the questions can already touch the search index.
     if offline or args.dry_run:
         _go_offline()
+    if args.questions is not None and args.question_file is not None:
+        parser.error("use --questions or --question-file, not both")
     if args.questions is not None:
         try:
             _select_questions(args.questions)
         except ValueError as exc:
             parser.error(str(exc))
+    if args.question_file is not None:
+        try:
+            load_question_file(args.question_file)
+        except (OSError, ValueError) as exc:
+            parser.error(f"--question-file: {exc}")
     reranker = args.reranker or ("lexical" if offline else "cross-encoder")
     if args.dry_run:
         print(_dry_run(args, reranker))
@@ -808,6 +875,7 @@ def main(argv: Optional[List[str]] = None) -> int:
             use_cache=not args.no_cache,
             judge_model=args.judge_model,
             question_ids=args.questions,
+            question_file=args.question_file,
         )
     except (LLMGenerationError, EmbeddingError, RerankerUnavailableError) as exc:
         message = str(exc)

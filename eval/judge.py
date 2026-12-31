@@ -60,6 +60,22 @@ Reply with JSON only:
 {{"reason": "one or two sentences", "verdict": "correct"}}"""
 
 
+# Only for questions the documents cover in part; the prompts above stay unchanged, so their
+# cached verdicts stay valid.
+PARTLY_ANSWERABLE_SYSTEM_PROMPT = f"""You grade an answer to a question that the documents only partly cover. The reference answer, written by a person, gives the covered part, and MISSING PART names what the documents don't contain.
+{_DATA_RULE}
+
+Choose one verdict:
+- "correct": gives the covered part, consistent with the reference and its key facts, and says that the missing part isn't in the documents.
+- "partial": gives the covered part but doesn't say that the missing part isn't covered.
+- "wrong": refuses to answer at all, gets the covered part wrong, or states something about the missing part as if it were known.
+Saying the missing part isn't stated, isn't covered or isn't known counts as saying it is missing. Different wording, formatting, order and extra detail that doesn't contradict the reference are fine. Ignore citation markers such as [1].
+Judge only what the question asks for. Leaving out reference details or key facts the question doesn't ask for must not lower the verdict.
+
+Reply with JSON only:
+{{"reason": "one or two sentences", "verdict": "correct"}}"""
+
+
 class JudgeError(LLMGenerationError):
     """Raised when the judge can't give a valid verdict."""
 
@@ -129,17 +145,24 @@ class GeminiJudge:
         return self._ask(FAITHFULNESS_SYSTEM_PROMPT, prompt, FaithfulnessVerdict)
 
     def correctness(
-        self, question: str, answer: str, expected_answer: str, key_facts: Sequence[str]
+        self,
+        question: str,
+        answer: str,
+        expected_answer: str,
+        key_facts: Sequence[str],
+        missing_part: Optional[str] = None,
     ) -> CorrectnessVerdict:
-        prompt = "\n\n".join(
-            [
-                _block("QUESTION", question),
-                _block("REFERENCE ANSWER", expected_answer),
-                _block("KEY FACTS", "\n".join(f"- {fact}" for fact in key_facts) or "(none)"),
-                _block("ANSWER", answer),
-            ]
-        )
-        return self._ask(CORRECTNESS_SYSTEM_PROMPT, prompt, CorrectnessVerdict)
+        """`missing_part`, for a question the documents only partly cover, names what they lack."""
+        blocks = [
+            _block("QUESTION", question),
+            _block("REFERENCE ANSWER", expected_answer),
+            _block("KEY FACTS", "\n".join(f"- {fact}" for fact in key_facts) or "(none)"),
+        ]
+        if missing_part:
+            blocks.append(_block("MISSING PART", missing_part))
+        prompt = "\n\n".join(blocks + [_block("ANSWER", answer)])
+        system_prompt = PARTLY_ANSWERABLE_SYSTEM_PROMPT if missing_part else CORRECTNESS_SYSTEM_PROMPT
+        return self._ask(system_prompt, prompt, CorrectnessVerdict)
 
     def _ask(self, system_prompt: str, prompt: str, schema: Type[Verdict]) -> Verdict:
         key = ResponseCache.key(
@@ -225,6 +248,7 @@ def judge_response(
     expected_answer: str,
     key_facts: Sequence[str],
     should_abstain: bool,
+    missing_part: Optional[str] = None,
 ) -> Dict[str, Any]:
     """
     Judge one response. Refusals need no model: refusing an answerable question is "wrong".
@@ -240,6 +264,6 @@ def judge_response(
     faithful = judge.faithfulness(response.question, response.answer, context_sent_to_model(response))
     verdict.update(faithfulness=faithful.score, claims=[c.model_dump() for c in faithful.claims])
     if not should_abstain:
-        graded = judge.correctness(response.question, response.answer, expected_answer, key_facts)
+        graded = judge.correctness(response.question, response.answer, expected_answer, key_facts, missing_part)
         verdict.update(correctness=graded.verdict, correctness_reason=graded.reason)
     return verdict

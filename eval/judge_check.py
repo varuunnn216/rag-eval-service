@@ -9,6 +9,12 @@ document passages, and each answer contains one false claim that must be marked 
 
 Passes when at least 11 of the 12 cases match, no answer that should be "wrong" is graded
 "correct", and all 3 false claims are caught. Writes eval/reports/judge_check.json.
+
+    python3 -m eval.judge_check --partly-answerable
+
+Runs only the 4 cases for questions the documents cover in part (eval/hard_questions_dev.json):
+one correct, one partial, one complete refusal and one with an invented fact. All 4 must match.
+Makes 4 calls (up to 8). Writes eval/reports/judge_check_partly_answerable.json.
 """
 
 from __future__ import annotations
@@ -27,6 +33,8 @@ from eval.judge import DEFAULT_JUDGE_MODEL, GeminiJudge
 from eval.question_bank import load_golden_questions
 
 REPORT_PATH = Path(__file__).resolve().parent / "reports" / "judge_check.json"
+PARTLY_REPORT_PATH = Path(__file__).resolve().parent / "reports" / "judge_check_partly_answerable.json"
+DEV_QUESTIONS = Path(__file__).resolve().parent / "hard_questions_dev.json"
 MIN_MATCHES = 11
 
 # (question id, answer, expected verdict)
@@ -52,6 +60,16 @@ FAITHFULNESS_CASES = [
         "₹50",
         [f"doc_09_nimbus_bikeshare::chunk_00{n}" for n in range(4)],
     ),
+]
+
+
+# Made-up answers to dev questions the documents only partly cover: (question id, answer, expected verdict).
+# Run with --partly-answerable; all 4 must match.
+PARTLY_ANSWERABLE_CASES = [
+    ("hq17", "hnsw.ef_search defaults to 40. The documents don't say what hnsw.iterative_scan defaults to.", "correct"),
+    ("hq21", "Nimbus Volt e-bikes use removable 48V 14.4Ah lithium iron phosphate (LFP) battery packs.", "partial"),
+    ("hq21", "I don't have enough information in the provided documents.", "wrong"),
+    ("hq19", "Undergraduates can borrow books for 21 days, and course reserve items can be renewed twice.", "wrong"),
 ]
 
 
@@ -129,11 +147,43 @@ def run_check(judge: GeminiJudge, log: Callable[[str], None] = print) -> Dict[st
     return {"model": judge.model, "api_calls": judge.api_calls, "summary": summarize(results), "results": results}
 
 
+def run_partly_answerable_check(judge: GeminiJudge, log: Callable[[str], None] = print) -> Dict[str, Any]:
+    """The 4 cases for the partly-answerable rule. Passes only if every verdict matches."""
+    data = json.loads(DEV_QUESTIONS.read_text(encoding="utf-8"))
+    questions = {q["id"]: q for q in data["questions"]}
+    results: List[Dict[str, Any]] = []
+    for qid, answer, expected in PARTLY_ANSWERABLE_CASES:
+        q = questions[qid]
+        graded = judge.correctness(q["question"], answer, q["expected_answer"], q["key_facts"], q["missing_part"])
+        results.append({
+            "kind": "partly_answerable", "id": qid, "answer": answer, "expected": expected,
+            "got": graded.verdict, "reason": graded.reason, "match": graded.verdict == expected,
+        })
+        log(f"{qid} partly answerable: expected {expected}, got {graded.verdict}")
+    matches = sum(r["match"] for r in results)
+    summary = {"matches": matches, "cases": len(results), "passed": matches == len(results)}
+    return {"model": judge.model, "api_calls": judge.api_calls, "summary": summary, "results": results}
+
+
 def main(argv: Optional[Sequence[str]] = None) -> int:
     parser = argparse.ArgumentParser(description=__doc__.split("\n\n")[0])
     parser.add_argument("--judge-model", default=DEFAULT_JUDGE_MODEL)
-    parser.add_argument("--output", type=Path, default=REPORT_PATH)
+    parser.add_argument("--output", type=Path)
+    parser.add_argument(
+        "--partly-answerable", action="store_true",
+        help="Run only the 4 cases for partly answerable questions (all must match).",
+    )
     args = parser.parse_args(argv)
+    if args.partly_answerable:
+        report = run_partly_answerable_check(GeminiJudge(model=args.judge_model))
+        output = args.output or PARTLY_REPORT_PATH
+        output.parent.mkdir(parents=True, exist_ok=True)
+        output.write_text(json.dumps(report, indent=2, ensure_ascii=False) + "\n", encoding="utf-8")
+        s = report["summary"]
+        print(f"{s['matches']}/{s['cases']} match: {'PASS' if s['passed'] else 'FAIL'}")
+        print(f"{report['api_calls']} judge calls. Details: {output}")
+        return 0 if s["passed"] else 1
+    args.output = args.output or REPORT_PATH
     report = run_check(GeminiJudge(model=args.judge_model))
     args.output.parent.mkdir(parents=True, exist_ok=True)
     args.output.write_text(json.dumps(report, indent=2, ensure_ascii=False) + "\n", encoding="utf-8")

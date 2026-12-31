@@ -1,0 +1,202 @@
+{
+  "description": "Harder evaluation questions, drafted from the 11 corpus documents and not yet run. cross_document questions need facts from at least two documents; chained ones need the first fact to find the second. partly_answerable questions have one part the documents don't cover: the right behaviour is to answer the rest and say what is missing. held_out questions must never be used to tune the agent. This file holds the held-out split: never use it to tune the agent.",
+  "split": "held_out",
+  "questions": [
+    {
+      "id": "hq02",
+      "split": "held_out",
+      "category": "cross_document",
+      "chained": true,
+      "question": "With pgvector's default query-time search breadth, is the dense candidate list big enough to fill the reranker's candidate pool?",
+      "expected_answer": "Yes. RRF merges candidates into a pool of `candidate_pool = 20` chunks for the cross-encoder, and the default `hnsw.ef_search` candidate list is `40`, which is larger than 20.",
+      "key_facts": [
+        "20",
+        "40"
+      ],
+      "expected_chunk_ids": [
+        "doc_hybrid_search::chunk_003",
+        "doc_pgvector_indexing::chunk_003"
+      ],
+      "should_abstain": false
+    },
+    {
+      "id": "hq04",
+      "split": "held_out",
+      "category": "cross_document",
+      "chained": true,
+      "question": "If the only relevant chunk for a question ends up as the last chunk the cross-encoder keeps, what MRR@5 does that question get?",
+      "expected_answer": "The cross-encoder keeps `top_k = 5` chunks, so the last one kept is at rank 5. MRR@K is 1 / rank of the highest-ranked relevant chunk, so MRR@5 = 1/5 = 0.2.",
+      "key_facts": [
+        "0.2"
+      ],
+      "expected_chunk_ids": [
+        "doc_hybrid_search::chunk_003",
+        "doc_rag_evaluation::chunk_002"
+      ],
+      "should_abstain": false,
+      "derived_facts": {
+        "0.2": "1 / 5"
+      }
+    },
+    {
+      "id": "hq06",
+      "split": "held_out",
+      "category": "cross_document",
+      "chained": false,
+      "question": "How does our evaluation define Recall@K, and which pgvector query-time setting does the indexing guide suggest raising to improve Recall@5 on complex queries?",
+      "expected_answer": "Recall@K is the fraction of ground-truth relevant chunks found in the top K results, |R_K ∩ G| / |G|. The guide suggests raising `hnsw.ef_search` from its default of 40, for example `SET LOCAL hnsw.ef_search = 100;` inside a transaction, which boosts Recall@5 on complex queries with little extra latency.",
+      "key_facts": [
+        "fraction of ground-truth relevant chunks",
+        "hnsw.ef_search"
+      ],
+      "expected_chunk_ids": [
+        "doc_rag_evaluation::chunk_002",
+        "doc_pgvector_indexing::chunk_003"
+      ],
+      "should_abstain": false
+    },
+    {
+      "id": "hq08",
+      "split": "held_out",
+      "category": "cross_document",
+      "chained": true,
+      "question": "If we replace a word in a chunk's body text with a different searchable word with an UPDATE, can PostgreSQL apply it as a Heap-Only Tuple (HOT) update in our schema?",
+      "expected_answer": "No. Each chunk stores a generated `tsvector` column built from its heading and body text, and that column has a GIN index. Replacing a searchable word changes that tsvector, so the UPDATE modifies an indexed column, and a HOT update only happens when an UPDATE does not modify any column referenced by an index and there is free space on the same 8KB page.",
+      "key_facts": [
+        "No",
+        "generated tsvector",
+        "GIN",
+        "does not modify any column referenced by an index"
+      ],
+      "expected_chunk_ids": [
+        "doc_hybrid_search::chunk_001",
+        "doc_postgres_mvcc::chunk_002"
+      ],
+      "should_abstain": false
+    },
+    {
+      "id": "hq10",
+      "split": "held_out",
+      "category": "cross_document",
+      "chained": false,
+      "question": "How does VACUUM affect the GIN index on our tsvector column, and at what transaction age does autovacuum force an anti-wraparound freeze?",
+      "expected_answer": "With `fastupdate = on`, the GIN index buffers new postings in a pending list until it reaches `gin_pending_list_limit` (default 4MB) or VACUUM runs. Autovacuum forces an aggressive anti-wraparound freeze when a table's oldest unfrozen xmin exceeds `autovacuum_freeze_max_age = 200000000` (200 million transactions).",
+      "key_facts": [
+        "pending list",
+        "200000000"
+      ],
+      "expected_chunk_ids": [
+        "doc_hybrid_search::chunk_001",
+        "doc_postgres_mvcc::chunk_002"
+      ],
+      "should_abstain": false
+    },
+    {
+      "id": "hq12",
+      "split": "held_out",
+      "category": "cross_document",
+      "chained": true,
+      "question": "What time does the Science Library close on weekdays during exam weeks, and which Metro lines are still running then?",
+      "expected_answer": "It stays open until midnight on weekdays during exam weeks. At midnight the Red Line (last train 12:30 AM) and the Blue Line (last train 1:00 AM) are still running; the Green Line (last train 11:30 PM) and the Gold Line (last train 10:00 PM) have stopped.",
+      "key_facts": [
+        "midnight",
+        "Red",
+        "Blue"
+      ],
+      "expected_chunk_ids": [
+        "doc_10_harborview_library::chunk_001",
+        "doc_14_meridian_transit::chunk_005"
+      ],
+      "should_abstain": false
+    },
+    {
+      "id": "hq14",
+      "split": "held_out",
+      "category": "cross_document",
+      "chained": false,
+      "question": "I left my Harborview university ID card on an MCTA bus. How soon can I collect it at Central Terminal, is there a fee, and what will I be unable to do at the libraries until then?",
+      "expected_answer": "Items found on a bus go to the bus depot first and take 2 business days to reach the Lost Property Office at Central Terminal. ID documents are returned free of charge. Both Harborview libraries use the university ID card for entry and borrowing.",
+      "key_facts": [
+        "2 business days",
+        "free of charge",
+        "entry and borrowing"
+      ],
+      "expected_chunk_ids": [
+        "doc_14_meridian_transit::chunk_013",
+        "doc_10_harborview_library::chunk_000"
+      ],
+      "should_abstain": false
+    },
+    {
+      "id": "hq16",
+      "split": "held_out",
+      "category": "cross_document",
+      "chained": false,
+      "question": "I lost a library book on an MCTA bus. Which numbers do I call to report it to MCTA's lost property and to the library, and when can I reach the library by phone?",
+      "expected_answer": "MCTA's Lost Property Office phone is 555-0177. The Harborview library help desk is 555-0188, staffed Monday to Friday from 9:00 AM to 5:00 PM; you can also email help@harborview-library.example.",
+      "key_facts": [
+        "555-0177",
+        "555-0188",
+        "Monday to Friday from 9:00 AM to 5:00 PM"
+      ],
+      "expected_chunk_ids": [
+        "doc_14_meridian_transit::chunk_016",
+        "doc_10_harborview_library::chunk_007"
+      ],
+      "should_abstain": false
+    },
+    {
+      "id": "hq18",
+      "split": "held_out",
+      "category": "partly_answerable",
+      "chained": false,
+      "question": "How long does MCTA keep lost items, and can they post an item to me instead of me collecting it?",
+      "expected_answer": "Lost items are kept for 30 days, or 90 days for items valued above 500 USD, and claims are made with the online claim form (retrieval fee 5 USD per item). The handbook doesn't say whether items can be posted or shipped.",
+      "key_facts": [
+        "30 days",
+        "90 days",
+        "500 USD"
+      ],
+      "expected_chunk_ids": [
+        "doc_14_meridian_transit::chunk_013"
+      ],
+      "should_abstain": false,
+      "missing_part": "Whether lost items can be posted or shipped.",
+      "expected_behaviour": "Answer the part the documents cover and say which part they don't."
+    },
+    {
+      "id": "hq20",
+      "split": "held_out",
+      "category": "partly_answerable",
+      "chained": false,
+      "question": "How long is the Zephyr ZX-400 warranty, and does it cover damage from a power surge?",
+      "expected_answer": "The warranty lasts 24 months from purchase and covers hardware defects. It excludes water damage and damage caused by a non-original power adapter; the guide doesn't mention power surges.",
+      "key_facts": [
+        "24 months"
+      ],
+      "expected_chunk_ids": [
+        "doc_11_zephyr_router::chunk_007"
+      ],
+      "should_abstain": false,
+      "missing_part": "Whether power-surge damage is covered.",
+      "expected_behaviour": "Answer the part the documents cover and say which part they don't."
+    },
+    {
+      "id": "hq22",
+      "split": "held_out",
+      "category": "partly_answerable",
+      "chained": false,
+      "question": "How many loyalty points do I need for a free drink at Bluebird Cafe, and can I check my points balance in an app?",
+      "expected_answer": "You need 10 points for one free drink of any size. The handbook doesn't say whether you can check your points balance in an app.",
+      "key_facts": [
+        "10 points"
+      ],
+      "expected_chunk_ids": [
+        "doc_08_bluebird_cafe::chunk_003"
+      ],
+      "should_abstain": false,
+      "missing_part": "Whether the points balance can be checked in an app.",
+      "expected_behaviour": "Answer the part the documents cover and say which part they don't."
+    }
+  ]
+}
