@@ -123,7 +123,9 @@ Every pull request runs the offline tests and the extractive evaluation in [GitH
 
 Extractive runs write `latest_eval_report.*` and Gemini runs write `latest_eval_report_gemini.*`. Each report records the answer model, the embeddings and reranker actually used, corpus size, date and commit. It scores faithfulness on answered questions only, counts wrong refusals separately, and lists answers cut off by the 300-token limit.
 
-Gemini answers are cached in `eval/.cache/` (not committed), so a run that stopped partway or is repeated only pays for new answers. Changing the model, system prompt, temperature, token limit or prompt asks Gemini again; so does `--no-cache`. Embedding and Gemini-reranker calls are not cached between runs.
+In a Gemini run, a second model (`gemini-3.5-flash`, or `--judge-model`) judges each answer in two separate calls. **Faithfulness** splits the answer into claims and checks each against the exact context the answering model was given, without seeing the expected answer. **Correctness** compares the answer with the expected answer and key facts: correct, partial or wrong. The JSON report keeps every claim, quote and reason so the verdicts can be checked by hand.
+
+Gemini answers and judge replies are cached in `eval/.cache/` (not committed), so a run that stopped partway or is repeated only pays for what is new. Changing the model, system prompt, temperature, token limit or prompt asks Gemini again; so does `--no-cache`. Embedding and Gemini-reranker calls are not cached between runs.
 
 ## Limitations and what I would do next
 - **Multi-hop accuracy (37.4%, measured with the extractive stand-in):** The real figure with Gemini is unknown. Single-pass retrieval may struggle on questions requiring synthesis across distant sections; adding iterative query decomposition or parent-document expansion would improve multi-hop synthesis.

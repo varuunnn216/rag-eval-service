@@ -3,6 +3,7 @@
 All notable documentation and repository updates to `rag-eval-service` are documented in this file.
 
 ## Unreleased
+- Gemini evaluation runs now include an LLM judge (`--judge-model`, default `gemini-3.5-flash`): faithfulness claim by claim against the exact context sent to the answering model, and correctness against the expected answer in a separate call. Replies are validated JSON, retried once if invalid, and cached like the answers.
 - Gemini evaluation runs now wait and retry on 429 and 503 responses, up to 4 tries per call, before stopping. Live requests don't wait.
 - The demo's evaluation tab now warns when a report came from the extractive stand-in or doesn't record how it was made, and no longer calls the rerank row a cross-encoder.
 - `POST /api/v1/search` in the FastAPI app no longer returns a 500 on every request; `SearchRequest` was missing `scope_mode`, which it now accepts (`all`, `sample` or `mine`).

@@ -19,6 +19,7 @@ from app.retrieval.reranker import RERANKER_NAMES, RerankerUnavailableError, ens
 from app.schemas import AskRequest, RetrievalMode
 from eval.answerers import ANSWERER_NAMES, ExtractiveAnswerer, create_answerer
 from eval.cache import ResponseCache
+from eval.judge import DEFAULT_JUDGE_MODEL, GeminiJudge, judge_response
 from eval.metrics import (
     citation_metrics,
     fact_coverage_score,
@@ -72,10 +73,12 @@ def evaluate_configuration(
     candidate_pool: int = 20,
     answerer: Optional[Any] = None,
     reranker: Optional[str] = None,
+    judge: Optional[GeminiJudge] = None,
 ) -> Dict[str, Any]:
     """
     Run all questions in `dataset` through a specific retrieval + reranking configuration.
-    `answerer` writes the answers (default: extractive); `reranker` forces one reranker.
+    `answerer` writes the answers (default: extractive); `reranker` forces one reranker;
+    `judge`, if given, also scores each answer with an LLM.
     """
     answerer = answerer or ExtractiveAnswerer()
     question_results: List[Dict[str, Any]] = []
@@ -95,6 +98,8 @@ def evaluate_configuration(
     wrong_refusals = 0
     truncated_answers = 0
     rerankers_used: Counter = Counter()
+    judged_faithfulness: List[float] = []
+    judged_correctness: Counter = Counter()
     latencies_ms: List[float] = []
     retrieval_latencies_ms: List[float] = []
 
@@ -174,6 +179,14 @@ def evaluate_configuration(
                 abstained=False,
             )
         )
+        judged = (
+            judge_response(judge, response, expected_answer, key_facts, should_abstain) if judge else None
+        )
+        if judged and judged["faithfulness"] is not None:
+            judged_faithfulness.append(judged["faithfulness"])
+        if judged and judged["correctness"]:
+            judged_correctness[judged["correctness"]] += 1
+
         reranker_used = response.effective_settings.get("reranker_used", "none")
         rerankers_used[reranker_used] += 1
         truncated_answers += int(response.answer_truncated)
@@ -185,20 +198,24 @@ def evaluate_configuration(
         all_cit_recall.append(cit_scores["citation_recall"])
 
         bucket = category_buckets.setdefault(
-            category, {"recall_at_5": [], "mrr_at_5": [], "answer_accuracy": []}
+            category, {"recall_at_5": [], "mrr_at_5": [], "answer_accuracy": [], "judged": []}
         )
         if not should_abstain:
             bucket["recall_at_5"].append(r5)
             bucket["mrr_at_5"].append(mrr5)
         bucket["answer_accuracy"].append(fact_score)
+        if judged and judged["correctness"]:
+            bucket["judged"].append(judged["correctness"])
 
         t_bucket = type_buckets.setdefault(
-            q_type, {"recall_at_5": [], "mrr_at_5": [], "answer_accuracy": []}
+            q_type, {"recall_at_5": [], "mrr_at_5": [], "answer_accuracy": [], "judged": []}
         )
         if not should_abstain:
             t_bucket["recall_at_5"].append(r5)
             t_bucket["mrr_at_5"].append(mrr5)
         t_bucket["answer_accuracy"].append(fact_score)
+        if judged and judged["correctness"]:
+            t_bucket["judged"].append(judged["correctness"])
 
         question_results.append(
             {
@@ -224,6 +241,7 @@ def evaluate_configuration(
                 "ndcg_at_5": ndcg5,
                 "answer_accuracy": fact_score,
                 "faithfulness": faith_score,
+                "judge": judged,
                 "citation_precision": cit_scores["citation_precision"],
                 "citation_recall": cit_scores["citation_recall"],
                 "latency_ms": ret_only_ms,
@@ -238,6 +256,7 @@ def evaluate_configuration(
             "recall_at_5": _mean(vals["recall_at_5"]) if vals["recall_at_5"] else None,
             "mrr_at_5": _mean(vals["mrr_at_5"]) if vals["mrr_at_5"] else None,
             "answer_accuracy": _mean(vals["answer_accuracy"]),
+            "judged_correctness": dict(Counter(vals["judged"])) or None,
         }
         for cat, vals in category_buckets.items()
     }
@@ -247,6 +266,7 @@ def evaluate_configuration(
             "recall_at_5": _mean(vals["recall_at_5"]) if vals["recall_at_5"] else None,
             "mrr_at_5": _mean(vals["mrr_at_5"]) if vals["mrr_at_5"] else None,
             "answer_accuracy": _mean(vals["answer_accuracy"]),
+            "judged_correctness": dict(Counter(vals["judged"])) or None,
         }
         for q_t, vals in type_buckets.items()
     }
@@ -261,6 +281,10 @@ def evaluate_configuration(
         "wrong_refusals": wrong_refusals,
         "truncated_answers": truncated_answers,
         "rerankers_used": dict(rerankers_used),
+        # Answerable questions only. None if there was no judge.
+        "judged_correctness": (
+            {name: judged_correctness[name] for name in ("correct", "partial", "wrong")} if judge else None
+        ),
         "metrics": {
             "recall_at_1": _mean(answerable_r1),
             "recall_at_3": _mean(answerable_r3),
@@ -271,6 +295,7 @@ def evaluate_configuration(
             "answer_accuracy": _mean(all_fact_scores),
             # Answered questions only; None if everything was refused.
             "faithfulness": _mean(all_faithfulness) if all_faithfulness else None,
+            "judged_faithfulness": _mean(judged_faithfulness) if judged_faithfulness else None,
             "wrong_refusal_rate": _mean([wrong_refusals / len(answerable_r5)]) if answerable_r5 else 0.0,
             "citation_precision": _mean(all_cit_precision),
             "citation_recall": _mean(all_cit_recall),
@@ -293,6 +318,44 @@ def _format_wrong_refusals(run: Dict[str, Any]) -> str:
     if "wrong_refusals" not in run:
         return "N/A"
     return f"{run['wrong_refusals']}/{run['answerable_questions']}"
+
+
+def _format_judge_section(
+    ablation_runs: Dict[str, Dict[str, Any]], primary: Dict[str, Any], primary_label: str
+) -> List[str]:
+    lines = [
+        "",
+        "## 3. LLM Judge",
+        "",
+        "Faithfulness is the average share of an answer's claims that its context supports, over answered "
+        "questions. Correctness covers answerable questions; a refusal counts as wrong.",
+        "",
+        "| Configuration | Faithfulness | Correct | Partial | Wrong | Wrong because refused |",
+        "| :--- | :---: | :---: | :---: | :---: | :---: |",
+    ]
+    for cfg in ABLATION_CONFIGS:
+        run = ablation_runs.get(cfg["name"]) or {}
+        counts = run.get("judged_correctness")
+        if not counts:
+            continue
+        total = sum(counts.values())
+        cells = [_format_percent(run["metrics"]["judged_faithfulness"])]
+        cells += [f"{counts[name]}/{total}" for name in ("correct", "partial", "wrong")]
+        lines.append(f"| {cfg['label']} | {' | '.join(cells)} | {run['wrong_refusals']} |")
+    lines += [
+        "",
+        f"By category (`{primary_label}`):",
+        "",
+        "| Category | Correct | Partial | Wrong |",
+        "| :--- | :---: | :---: | :---: |",
+    ]
+    for category, stats in primary["by_category"].items():
+        counts = stats.get("judged_correctness")
+        if counts:
+            total = sum(counts.values())
+            cells = [f"{counts.get(name, 0)}/{total}" for name in ("correct", "partial", "wrong")]
+            lines.append(f"| `{category}` | {' | '.join(cells)} |")
+    return lines
 
 
 def _git(*args: str) -> str:
@@ -325,7 +388,9 @@ def _search_backend() -> str:
         return "in-memory"
 
 
-def _comparable_settings(answer_source: Any, reranker: Optional[str], question_set: str) -> Dict[str, Any]:
+def _comparable_settings(
+    answer_source: Any, judge: Optional[GeminiJudge], reranker: Optional[str], question_set: str
+) -> Dict[str, Any]:
     """Settings that must match before two runs may share one report."""
     from app.ingestion.service import list_documents
 
@@ -333,7 +398,7 @@ def _comparable_settings(answer_source: Any, reranker: Optional[str], question_s
     return {
         "answerer": answer_source.name,
         "answer_model": answer_source.model,
-        "judge_model": None,  # no LLM judge yet
+        "judge_model": judge.model if judge else None,
         "reranker_requested": reranker or "first available",
         "embeddings": embedding_label(),
         "search_backend": _search_backend(),
@@ -365,6 +430,10 @@ def _format_metadata(metadata: Dict[str, Any]) -> List[str]:
     ]
     if "api_calls" in metadata:
         lines.append(f"| Answers | {metadata['api_calls']} API calls, {metadata['cache_hits']} from cache |")
+    if "judge_api_calls" in metadata:
+        lines.append(
+            f"| Judge verdicts | {metadata['judge_api_calls']} API calls, {metadata['judge_cache_hits']} from cache |"
+        )
     return lines + [""]
 
 
@@ -429,10 +498,13 @@ def format_markdown_report(
             f"| `{cat}` | {stats['count']} | {r5_str} | {mrr_str} | {stats['answer_accuracy']*100:.1f}% |"
         )
 
+    if primary.get("judged_correctness"):
+        lines += _format_judge_section(ablation_runs, primary, primary_label)
+
     if metadata:
         lines += [
             "",
-            "## 3. What ran in each configuration",
+            "## Run details by configuration",
             "",
             "| Configuration | Reranker actually used (questions) | Answers cut off | Date | Commit |",
             "| :--- | :--- | :---: | :--- | :--- |",
@@ -469,11 +541,12 @@ def run_evaluation_suite(
     reranker: Optional[str] = None,
     seed: bool = True,
     use_cache: bool = True,
+    judge_model: str = DEFAULT_JUDGE_MODEL,
 ) -> Dict[str, Any]:
     """
     Execute the full or single-config ablation evaluation suite and write JSON + Markdown reports.
 
-    A Gemini run raises on any missing key, unavailable reranker or failed call, and writes
+    A Gemini run also scores the answers with `judge_model`. It raises on any missing key, unavailable reranker or failed call, and writes
     no report. `reranker=None` uses the first available one. `seed=False` leaves the
     database untouched. `use_cache=False` asks Gemini again even for stored answers.
     Extractive and Gemini runs write to separate files.
@@ -490,6 +563,7 @@ def run_evaluation_suite(
 
     cache = ResponseCache(Path(__file__).resolve().parent / ".cache") if use_cache else None
     answer_source = create_answerer(answerer, cache=cache)
+    judge = GeminiJudge(judge_model, cache) if answer_source.name == "gemini" else None
     if answer_source.strict and env_flag("DISABLE_GEMINI_EMBEDDINGS"):
         raise EmbeddingError("A Gemini evaluation needs real embeddings; unset DISABLE_GEMINI_EMBEDDINGS.")
     if reranker is not None:
@@ -513,7 +587,7 @@ def run_evaluation_suite(
     report_name = "latest_eval_report_gemini" if answerer == "gemini" else "latest_eval_report"
     json_path = reports_dir / f"{report_name}.json"
     md_path = reports_dir / f"{report_name}.md"
-    comparable = _comparable_settings(answer_source, reranker, question_set)
+    comparable = _comparable_settings(answer_source, judge, reranker, question_set)
 
     # Keep earlier configurations only if they ran under the same settings.
     existing_runs: Dict[str, Dict[str, Any]] = {}
@@ -542,6 +616,7 @@ def run_evaluation_suite(
             use_reranker=cfg["use_reranker"],
             answerer=answer_source,
             reranker=reranker,
+            judge=judge,
         )
         ablation_runs[cfg["name"]] = res
         config_origins[cfg["name"]] = origin
@@ -550,6 +625,8 @@ def run_evaluation_suite(
     metadata = {**origin, **comparable, "embeddings": embedding_label(), "configs": config_origins}
     if answer_source.name == "gemini":
         metadata.update(api_calls=answer_source.api_calls, cache_hits=answer_source.cache_hits)
+    if judge:
+        metadata.update(judge_api_calls=judge.api_calls, judge_cache_hits=judge.cache_hits)
 
     golden_count = sum(1 for q in dataset if q.get("source", "golden") == "golden")
     synthetic_count = sum(1 for q in dataset if q.get("source") == "synthetic")
@@ -599,6 +676,11 @@ def _build_parser() -> argparse.ArgumentParser:
         help="Stops if the chosen one is unavailable. Default: cross-encoder with gemini, lexical with extractive.",
     )
     parser.add_argument(
+        "--judge-model",
+        default=DEFAULT_JUDGE_MODEL,
+        help="Gemini model that scores the answers in a gemini run (default: %(default)s).",
+    )
+    parser.add_argument(
         "--config",
         choices=[cfg["name"] for cfg in ABLATION_CONFIGS],
         help="Run one retrieval configuration instead of all four.",
@@ -626,6 +708,7 @@ def main(argv: Optional[List[str]] = None) -> int:
             reranker=args.reranker or ("lexical" if offline else "cross-encoder"),
             seed=not offline,
             use_cache=not args.no_cache,
+            judge_model=args.judge_model,
         )
     except (LLMGenerationError, EmbeddingError, RerankerUnavailableError) as exc:
         message = str(exc)

@@ -182,6 +182,12 @@ class ReportTests(unittest.TestCase):
     def test_gemini_report_is_a_separate_file(self) -> None:
         with mock.patch.object(
             answerers, "get_settings", return_value=Settings(gemini_api_key=FAKE_KEY)
+        ), mock.patch(
+            "eval.judge.get_settings", return_value=Settings(gemini_api_key=FAKE_KEY)
+        ), mock.patch.object(
+            runner,
+            "judge_response",
+            return_value={"faithfulness": 1.0, "claims": [], "correctness": "correct", "correctness_reason": ""},
         ), mock.patch.object(runner, "env_flag", return_value=False):
             self._run("sparse_only", answerer="gemini")
         self.assertEqual(
@@ -190,6 +196,7 @@ class ReportTests(unittest.TestCase):
         )
         report = (self.dir / "latest_eval_report_gemini.md").read_text(encoding="utf-8")
         self.assertNotIn("stand-in", report)
+        self.assertIn("| Judge model | gemini-3.5-flash |", report)
         self.assertNotIn(FAKE_KEY, (self.dir / "latest_eval_report_gemini.json").read_text(encoding="utf-8"))
 
     def test_runs_merge_only_under_the_same_settings(self) -> None:

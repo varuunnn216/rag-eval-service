@@ -44,6 +44,9 @@ class LLMGenerationError(RuntimeError):
 
 MAX_OUTPUT_TOKENS = 300
 
+# Models that refused the thinking setting, so later calls don't waste a request finding out again.
+_THINKING_CONFIG_REJECTED: set = set()
+
 
 class LLMResult(NamedTuple):
     text: str
@@ -287,11 +290,17 @@ def request_gemini(
     temperature: Optional[float] = None,
     allow_model_fallback: bool = True,
     tries: int = 1,
+    max_output_tokens: int = MAX_OUTPUT_TOKENS,
+    json_output: bool = False,
 ) -> LLMResult:
-    """Call Gemini (see `_request_gemini_once`), waiting and retrying on 429 and 503 up to `tries` times."""
+    """
+    Call Gemini (see `_request_gemini_once`), waiting and retrying on 429 and 503 up to `tries` times.
+    `json_output` asks for JSON and lets the model think first; answers skip thinking for speed.
+    """
     return call_with_retries(
         lambda: _request_gemini_once(
-            prompt, system_prompt, model_override, temperature, allow_model_fallback
+            prompt, system_prompt, model_override, temperature, allow_model_fallback,
+            max_output_tokens, json_output,
         ),
         tries,
     )
@@ -303,6 +312,8 @@ def _request_gemini_once(
     model_override: Optional[str],
     temperature: Optional[float],
     allow_model_fallback: bool,
+    max_output_tokens: int,
+    json_output: bool,
 ) -> LLMResult:
     """
     Execute a real Gemini API call.
@@ -330,9 +341,11 @@ def _request_gemini_once(
         cfg_kwargs = {
             "system_instruction": system_prompt,
             "temperature": temp_val,
-            "max_output_tokens": MAX_OUTPUT_TOKENS,
+            "max_output_tokens": max_output_tokens,
         }
-        if hasattr(types, "ThinkingConfig"):
+        if json_output:
+            cfg_kwargs["response_mime_type"] = "application/json"
+        elif model_name not in _THINKING_CONFIG_REJECTED and hasattr(types, "ThinkingConfig"):
             cfg_kwargs["thinking_config"] = types.ThinkingConfig(thinking_budget=0)
         try:
             response = client.models.generate_content(
@@ -342,14 +355,16 @@ def _request_gemini_once(
             )
         except Exception as exc:
             # The second attempt is for models that reject the thinking setting; it can't fix these.
-            if status_code(exc) in RETRYABLE_STATUS:
+            if status_code(exc) in RETRYABLE_STATUS or "thinking_config" not in cfg_kwargs:
                 raise
-            cfg_kwargs.pop("thinking_config", None)
+            cfg_kwargs.pop("thinking_config")
             response = client.models.generate_content(
                 model=model_name,
                 contents=prompt,
                 config=types.GenerateContentConfig(**cfg_kwargs),
             )
+            if status_code(exc) == 400:
+                _THINKING_CONFIG_REJECTED.add(model_name)
         text = (response.text or "").strip()
         usage = getattr(response, "usage_metadata", None)
         p_tok = getattr(usage, "prompt_token_count", 0) or estimate_token_count(prompt)
@@ -375,11 +390,13 @@ def _request_gemini_once(
             f"https://generativelanguage.googleapis.com/v1beta/models/{candidate_model}:generateContent"
             f"?key={key}"
         )
-        for use_thinking_cfg in (True, False):
+        for use_thinking_cfg in ((False,) if json_output else (True, False)):
             gen_cfg: Dict[str, Any] = {
                 "temperature": temp_val,
-                "maxOutputTokens": MAX_OUTPUT_TOKENS,
+                "maxOutputTokens": max_output_tokens,
             }
+            if json_output:
+                gen_cfg["responseMimeType"] = "application/json"
             if use_thinking_cfg:
                 if "2.5" in candidate_model:
                     gen_cfg["thinkingConfig"] = {"thinkingBudget": 0}
@@ -400,7 +417,7 @@ def _request_gemini_once(
                 method="POST",
             )
             try:
-                with urllib.request.urlopen(req, timeout=20) as resp:
+                with urllib.request.urlopen(req, timeout=120 if json_output else 20) as resp:
                     body = json.loads(resp.read().decode("utf-8"))
                 break
             except urllib.error.HTTPError as http_err:
