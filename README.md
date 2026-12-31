@@ -104,8 +104,12 @@ python3 -m eval.runner --answerer gemini --reranker cross-encoder
 
 # Run all offline unit tests (config, chunker, retrieval, eval metrics, security helpers, ...);
 # live HTTP tests are skipped when no server is reachable at BASE_URL.
-# The placeholder key overrides a real one in .env, so the tests can't call Gemini.
-GEMINI_API_KEY=your_gemini_api_key_here python3 -m unittest discover -s tests -v
+# The placeholder key overrides a real one in .env, so the tests can't call Gemini;
+# USE_EMBEDDED_PG=false keeps them out of your local .pgdata database.
+GEMINI_API_KEY=your_gemini_api_key_here USE_EMBEDDED_PG=false python3 -m unittest discover -s tests -v
+
+# Also load the real cross-encoder and embedded Postgres (needs requirements-local.txt)
+RUN_LOCAL_BACKENDS=1 python3 -m unittest tests/test_local_backends.py
 
 # Run live HTTP regression and security tests against a running server
 BASE_URL=http://127.0.0.1:8000 python3 tests/regression.py
