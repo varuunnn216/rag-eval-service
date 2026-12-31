@@ -152,6 +152,7 @@ try:
         candidate_pool: int = Field(default=20, ge=1, le=100)
         use_reranker: bool = Field(default=True, description="Whether to apply cross-encoder reranking")
         document_ids: Optional[List[str]] = Field(default=None, description="Optional document ID filter")
+        scope_mode: Literal["all", "sample", "mine"] = Field(default="all")
         min_sparse_score: Optional[float] = Field(default=None, description="Optional minimum sparse score")
 
         @field_validator("query", mode="before")
