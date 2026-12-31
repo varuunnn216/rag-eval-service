@@ -102,6 +102,20 @@ class EmbeddingError(RuntimeError):
     """Raised in strict mode when Gemini embeddings fail."""
 
 
+# Failed Gemini calls answered with offline embeddings since this process started.
+_fallback_count = 0
+
+
+def embedding_label() -> str:
+    """Name the embeddings this process has been using, including any silent fallbacks."""
+    service = EmbeddingService()
+    if not service._has_real_api_key():
+        return "offline-hash"
+    if _fallback_count:
+        return f"{service.model} (fell back to offline-hash {_fallback_count} times)"
+    return service.model
+
+
 _EMBEDDING_CACHE: Dict[Tuple[str, int, str, str], List[float]] = {}
 
 
@@ -170,6 +184,7 @@ class EmbeddingService:
 
     def embed_documents(self, texts: List[str], batch_size: int = 50) -> List[List[float]]:
         """Embed a batch of document chunks for indexing (L2-normalized)."""
+        global _fallback_count
         if not texts:
             return []
 
@@ -209,6 +224,7 @@ class EmbeddingService:
                 except Exception as exc:
                     if self.strict:
                         raise EmbeddingError(f"Gemini document embeddings failed: {exc}") from exc
+                    _fallback_count += 1
                     logger.warning("Gemini embed_documents failed (%s); using deterministic fallback.", exc)
                     computed = [_deterministic_feature_embedding(t, self.dim) for t in missing_texts]
 
@@ -219,6 +235,7 @@ class EmbeddingService:
 
     def embed_query(self, query: str) -> List[float]:
         """Embed a single search query (L2-normalized)."""
+        global _fallback_count
         if not self._has_real_api_key():
             return _deterministic_feature_embedding(query, self.dim)
 
@@ -247,6 +264,7 @@ class EmbeddingService:
             except Exception as exc:
                 if self.strict:
                     raise EmbeddingError(f"Gemini query embedding failed: {exc}") from exc
+                _fallback_count += 1
                 logger.warning("Gemini embed_query failed (%s); using deterministic fallback.", exc)
                 vec = _deterministic_feature_embedding(query, self.dim)
 

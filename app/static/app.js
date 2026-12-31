@@ -2009,6 +2009,7 @@ function renderEvalDashboard(report) {
   }
 
   const m = activeRun.metrics;
+  const fmtPct = (v) => (v == null ? "N/A" : `${(v * 100).toFixed(1)}%`);
 
   // Group 1: Retrieval (Recall@5, MRR@5, nDCG@5) — 3 cards, no orphan
   document.getElementById("eval-retrieval-kpis").innerHTML = `
@@ -2038,8 +2039,8 @@ function renderEvalDashboard(report) {
     </div>
     <div class="kpi-box">
       <div class="kpi-label">Faithfulness</div>
-      <div class="kpi-val">${(m.faithfulness * 100).toFixed(1)}%</div>
-      <div class="kpi-sub">Grounded in cited chunks</div>
+      <div class="kpi-val">${fmtPct(m.faithfulness)}</div>
+      <div class="kpi-sub">Word overlap with cited chunks${activeRun.answered_questions != null ? ` (${activeRun.answered_questions} answered)` : ""}</div>
     </div>
     <div class="kpi-box">
       <div class="kpi-label">Citation recall</div>
@@ -2049,7 +2050,7 @@ function renderEvalDashboard(report) {
     <div class="kpi-box">
       <div class="kpi-label">Abstention</div>
       <div class="kpi-val">${(m.abstention_accuracy * 100).toFixed(1)}%</div>
-      <div class="kpi-sub">${trapQs} unanswerable trap queries</div>
+      <div class="kpi-sub">${trapQs} unanswerable trap queries${activeRun.wrong_refusals != null ? `; ${activeRun.wrong_refusals} of ${ansQs} answerable wrongly refused` : ""}</div>
     </div>
   `;
 
@@ -2094,7 +2095,7 @@ function renderEvalDashboard(report) {
           ${fmtCell(rm.mrr_at_5, bestVals.mrr_at_5, rm.mrr_at_5.toFixed(3))}
           ${fmtCell(rm.ndcg_at_5, bestVals.ndcg_at_5, rm.ndcg_at_5.toFixed(3))}
           ${fmtCell(rm.answer_accuracy, bestVals.answer_accuracy, `${(rm.answer_accuracy * 100).toFixed(1)}%`)}
-          ${fmtCell(rm.faithfulness, bestVals.faithfulness, `${(rm.faithfulness * 100).toFixed(1)}%`)}
+          ${fmtCell(rm.faithfulness, bestVals.faithfulness, fmtPct(rm.faithfulness))}
           ${fmtCell(rm.citation_recall, bestVals.citation_recall, `${(rm.citation_recall * 100).toFixed(1)}%`)}
           ${fmtCell(rm.abstention_accuracy, bestVals.abstention_accuracy, `${(rm.abstention_accuracy * 100).toFixed(1)}%`)}
           ${fmtCell(lat, bestLatency, `${lat.toFixed(2)} ms`, true)}

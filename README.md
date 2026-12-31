@@ -49,7 +49,7 @@ flowchart LR
 
 > **The answer scores below do not come from Gemini.** The evaluation used an *extractive stand-in*: a function that copies matching sentences out of the retrieved text. This affects Answer Accuracy, Faithfulness, Citation Recall and Abstention Acc.
 >
-> - **Faithfulness of 100% means very little here.** It counts word overlap, and copied sentences overlap almost by definition.
+> - **Faithfulness of 100% means very little here.** It counts word overlap, and copied sentences overlap almost by definition. That average also counted every refusal as 100%, including 6 of the 59 answerable questions that were wrongly refused in the last row.
 > - **Real Gemini scores have not been measured yet.** They will replace these numbers.
 > - **The search scores (Recall, MRR, NDCG) did not use Gemini embeddings.** Re-running the same code with Gemini switched off gives exactly the same dense, sparse and hybrid rankings for all 72 questions, so the run had silently fallen back to the offline word-hash embeddings.
 > - **The last row is not a cross-encoder result.** The report called it one, but 55 of its 72 rankings are identical to the word-overlap scorer's. The run did not record what reranked the others.
@@ -115,6 +115,10 @@ BASE_URL=http://127.0.0.1:8000 python3 -m unittest tests/test_security.py -v
 Every pull request runs the offline tests and the extractive evaluation in [GitHub Actions](.github/workflows/ci.yml), without an API key.
 
 `--reranker` accepts `cross-encoder`, `gemini` or `lexical` and stops if that one isn't available. The default is `cross-encoder` for Gemini runs and `lexical` for extractive runs. Add `--config hybrid_rrf_rerank` to run one retrieval setup instead of all four.
+
+Extractive runs write `latest_eval_report.*` and Gemini runs write `latest_eval_report_gemini.*`. Each report records the answer model, the embeddings and reranker actually used, corpus size, date and commit. It scores faithfulness on answered questions only, counts wrong refusals separately, and lists answers cut off by the 300-token limit.
+
+Gemini answers are cached in `eval/.cache/` (not committed), so a run that stopped partway or is repeated only pays for new answers. Changing the model, system prompt, temperature, token limit or prompt asks Gemini again; so does `--no-cache`. Embedding and Gemini-reranker calls are not cached between runs.
 
 ## Limitations and what I would do next
 - **Multi-hop accuracy (37.4%, measured with the extractive stand-in):** The real figure with Gemini is unknown. Single-pass retrieval may struggle on questions requiring synthesis across distant sections; adding iterative query decomposition or parent-document expansion would improve multi-hop synthesis.

@@ -3,15 +3,18 @@
 from __future__ import annotations
 
 import re
-from typing import List, Optional, Tuple
+from typing import Any, Dict, List, Optional, Tuple
 
 from app.config import get_settings
 from app.generation.generator import (
     ABSTENTION_MESSAGE,
+    MAX_OUTPUT_TOKENS,
     LLMGenerationError,
+    LLMResult,
     compute_claim_sentence_similarity,
     request_gemini,
 )
+from eval.cache import ResponseCache
 
 ANSWERER_NAMES = ("gemini", "extractive")
 
@@ -92,12 +95,20 @@ class ExtractiveAnswerer:
 
 
 class GeminiAnswerer:
-    """Answers with the configured Gemini model, and raises instead of falling back to anything else."""
+    """
+    Answers with the configured Gemini model, and raises instead of falling back to anything else.
+    Successful responses are stored in `cache`, if given; failures never are.
+    """
 
     name = "gemini"
     strict = True
 
-    def __init__(self, model: Optional[str] = None, temperature: float = 0.0) -> None:
+    def __init__(
+        self,
+        model: Optional[str] = None,
+        temperature: float = 0.0,
+        cache: Optional[ResponseCache] = None,
+    ) -> None:
         settings = get_settings()
         key = (settings.gemini_api_key or "").strip()
         if not key or key == "your_gemini_api_key_here":
@@ -107,24 +118,44 @@ class GeminiAnswerer:
             )
         self.model = model or settings.generation_model
         self.temperature = temperature
+        self.cache = cache
+        self.api_calls = 0
+        self.cache_hits = 0
 
-    def __call__(self, prompt: str, system_prompt: str) -> Tuple[str, int, int]:
-        text, prompt_tokens, completion_tokens = request_gemini(
+    def __call__(self, prompt: str, system_prompt: str) -> LLMResult:
+        key = ResponseCache.key(
+            model=self.model,
+            system_prompt=system_prompt,
+            temperature=self.temperature,
+            max_output_tokens=MAX_OUTPUT_TOKENS,
+            prompt=prompt,
+        )
+        stored: Optional[Dict[str, Any]] = self.cache.get(key) if self.cache else None
+        if stored is not None:
+            self.cache_hits += 1
+            return LLMResult(**{field: stored[field] for field in LLMResult._fields if field in stored})
+
+        self.api_calls += 1
+        result = request_gemini(
             prompt,
             system_prompt,
             model_override=self.model,
             temperature=self.temperature,
             allow_model_fallback=False,
         )
-        if not text.strip():
-            raise LLMGenerationError(f"{self.model} returned an empty answer.")
-        return text, prompt_tokens, completion_tokens
+        if not result.text.strip():
+            raise LLMGenerationError(
+                f"{self.model} returned an empty answer (finish reason: {result.finish_reason or 'unknown'})."
+            )
+        if self.cache:
+            self.cache.put(key, result._asdict())
+        return result
 
 
-def create_answerer(name: str):
+def create_answerer(name: str, cache: Optional[ResponseCache] = None):
     """Return the answerer called `name`. The Gemini one raises if no API key is set."""
     if name == "gemini":
-        return GeminiAnswerer()
+        return GeminiAnswerer(cache=cache)
     if name == "extractive":
         return ExtractiveAnswerer()
     raise ValueError(f"Unknown answerer {name!r}; expected one of: {', '.join(ANSWERER_NAMES)}")

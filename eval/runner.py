@@ -1,20 +1,24 @@
 from __future__ import annotations
 
 import argparse
+from collections import Counter
+from datetime import datetime, timezone
 import json
 import logging
 import math
 import os
 from pathlib import Path
+import subprocess
 import sys
 from typing import Any, Dict, List, Optional
 
 from app.config import env_flag, get_settings
-from app.generation.generator import LLMGenerationError, answer_question
-from app.ingestion.embedder import EmbeddingError
+from app.generation.generator import MAX_OUTPUT_TOKENS, LLMGenerationError, answer_question
+from app.ingestion.embedder import EmbeddingError, embedding_label
 from app.retrieval.reranker import RERANKER_NAMES, RerankerUnavailableError, ensure_reranker_available
 from app.schemas import AskRequest, RetrievalMode
 from eval.answerers import ANSWERER_NAMES, ExtractiveAnswerer, create_answerer
+from eval.cache import ResponseCache
 from eval.metrics import (
     citation_metrics,
     fact_coverage_score,
@@ -33,7 +37,7 @@ ABLATION_CONFIGS: List[Dict[str, Any]] = [
     {"name": "hybrid_rrf", "label": "Hybrid Search (RRF)", "mode": "hybrid", "use_reranker": False},
     {
         "name": "hybrid_rrf_rerank",
-        "label": "Hybrid (RRF) + Cross-Encoder Rerank",
+        "label": "Hybrid (RRF) + Rerank",
         "mode": "hybrid",
         "use_reranker": True,
     },
@@ -88,6 +92,9 @@ def evaluate_configuration(
     all_cit_precision: List[float] = []
     all_cit_recall: List[float] = []
     abstention_scores: List[float] = []
+    wrong_refusals = 0
+    truncated_answers = 0
+    rerankers_used: Counter = Counter()
     latencies_ms: List[float] = []
     retrieval_latencies_ms: List[float] = []
 
@@ -140,6 +147,7 @@ def evaluate_configuration(
             answerable_hit5.append(h5)
             answerable_mrr5.append(mrr5)
             answerable_ndcg5.append(ndcg5)
+            wrong_refusals += int(response.abstained)
         else:
             abstention_scores.append(1.0 if response.abstained else 0.0)
 
@@ -155,15 +163,24 @@ def evaluate_configuration(
             should_abstain=should_abstain,
             abstained=response.abstained,
         )
-        faith_score = faithfulness_score(
-            answer=response.answer,
-            citations=response.citations,
-            retrieved_chunks=response.retrieved_chunks,
-            abstained=response.abstained,
+        # A refusal makes no claims, so scoring it would only inflate the average.
+        faith_score = (
+            None
+            if response.abstained
+            else faithfulness_score(
+                answer=response.answer,
+                citations=response.citations,
+                retrieved_chunks=response.retrieved_chunks,
+                abstained=False,
+            )
         )
+        reranker_used = response.effective_settings.get("reranker_used", "none")
+        rerankers_used[reranker_used] += 1
+        truncated_answers += int(response.answer_truncated)
 
         all_fact_scores.append(fact_score)
-        all_faithfulness.append(faith_score)
+        if faith_score is not None:
+            all_faithfulness.append(faith_score)
         all_cit_precision.append(cit_scores["citation_precision"])
         all_cit_recall.append(cit_scores["citation_recall"])
 
@@ -197,6 +214,9 @@ def evaluate_configuration(
                 "cited_chunk_ids": [c.chunk_id for c in response.citations],
                 "abstained": response.abstained,
                 "should_abstain": should_abstain,
+                "wrong_refusal": response.abstained and not should_abstain,
+                "answer_truncated": response.answer_truncated,
+                "reranker_used": reranker_used,
                 "recall_at_1": r1,
                 "recall_at_3": r3,
                 "recall_at_5": r5,
@@ -237,6 +257,10 @@ def evaluate_configuration(
         "total_questions": len(dataset),
         "answerable_questions": len(answerable_r5),
         "unanswerable_questions": len(abstention_scores),
+        "answered_questions": len(all_faithfulness),
+        "wrong_refusals": wrong_refusals,
+        "truncated_answers": truncated_answers,
+        "rerankers_used": dict(rerankers_used),
         "metrics": {
             "recall_at_1": _mean(answerable_r1),
             "recall_at_3": _mean(answerable_r3),
@@ -245,7 +269,9 @@ def evaluate_configuration(
             "mrr_at_5": _mean(answerable_mrr5),
             "ndcg_at_5": _mean(answerable_ndcg5),
             "answer_accuracy": _mean(all_fact_scores),
-            "faithfulness": _mean(all_faithfulness),
+            # Answered questions only; None if everything was refused.
+            "faithfulness": _mean(all_faithfulness) if all_faithfulness else None,
+            "wrong_refusal_rate": _mean([wrong_refusals / len(answerable_r5)]) if answerable_r5 else 0.0,
             "citation_precision": _mean(all_cit_precision),
             "citation_recall": _mean(all_cit_recall),
             "abstention_accuracy": _mean(abstention_scores),
@@ -259,7 +285,92 @@ def evaluate_configuration(
     }
 
 
-def format_markdown_report(ablation_runs: Dict[str, Dict[str, Any]]) -> str:
+def _format_percent(value: Optional[float]) -> str:
+    return "N/A" if value is None else f"{value * 100:.1f}%"
+
+
+def _format_wrong_refusals(run: Dict[str, Any]) -> str:
+    if "wrong_refusals" not in run:
+        return "N/A"
+    return f"{run['wrong_refusals']}/{run['answerable_questions']}"
+
+
+def _git(*args: str) -> str:
+    root = Path(__file__).resolve().parent.parent
+    try:
+        done = subprocess.run(
+            ["git", *args], cwd=root, capture_output=True, text=True, timeout=10, check=True
+        )
+    except (OSError, subprocess.SubprocessError):
+        return ""
+    return done.stdout.strip()
+
+
+def _current_commit() -> str:
+    """Short commit hash, marked if tracked files (other than reports) have uncommitted changes."""
+    commit = _git("rev-parse", "--short=12", "HEAD")
+    if not commit:
+        return os.getenv("VERCEL_GIT_COMMIT_SHA", "")[:12] or "unknown"
+    changed = _git("status", "--porcelain", "--untracked-files=no", "--", ".", ":!eval/reports")
+    return f"{commit} (with uncommitted changes)" if changed else commit
+
+
+def _search_backend() -> str:
+    from app.db import get_db_connection
+
+    try:
+        with get_db_connection():
+            return "postgres"
+    except Exception:
+        return "in-memory"
+
+
+def _comparable_settings(answer_source: Any, reranker: Optional[str], question_set: str) -> Dict[str, Any]:
+    """Settings that must match before two runs may share one report."""
+    from app.ingestion.service import list_documents
+
+    documents = list_documents()
+    return {
+        "answerer": answer_source.name,
+        "answer_model": answer_source.model,
+        "judge_model": None,  # no LLM judge yet
+        "reranker_requested": reranker or "first available",
+        "embeddings": embedding_label(),
+        "search_backend": _search_backend(),
+        "corpus_documents": len(documents),
+        "corpus_chunks": sum(int(d.get("chunk_count") or 0) for d in documents),
+        "question_set": question_set,
+    }
+
+
+def _format_metadata(metadata: Dict[str, Any]) -> List[str]:
+    lines = []
+    if metadata["answerer"] == "extractive":
+        lines += [
+            "> **These answers come from an extractive stand-in that copies retrieved sentences, not from a "
+            "language model.** Use the answer scores only to spot regressions.",
+            "",
+        ]
+    lines += [
+        "| Run detail | Value |",
+        "| :--- | :--- |",
+        f"| Date | {metadata['date']} |",
+        f"| Commit | {metadata['commit']} |",
+        f"| Answer model | {metadata['answer_model']} |",
+        f"| Judge model | {metadata['judge_model'] or 'none (word-overlap scoring)'} |",
+        f"| Reranker requested | {metadata['reranker_requested']} |",
+        f"| Embeddings | {metadata['embeddings']} |",
+        f"| Search backend | {metadata['search_backend']} |",
+        f"| Corpus | {metadata['corpus_documents']} documents, {metadata['corpus_chunks']} chunks |",
+    ]
+    if "api_calls" in metadata:
+        lines.append(f"| Answers | {metadata['api_calls']} API calls, {metadata['cache_hits']} from cache |")
+    return lines + [""]
+
+
+def format_markdown_report(
+    ablation_runs: Dict[str, Dict[str, Any]], metadata: Optional[Dict[str, Any]] = None
+) -> str:
     """Format a Markdown benchmark scorecard comparing all ablation modes."""
     primary = ablation_runs.get("hybrid_rrf_rerank") or next(iter(ablation_runs.values()))
     question_count = primary.get("total_questions")
@@ -268,13 +379,17 @@ def format_markdown_report(ablation_runs: Dict[str, Dict[str, Any]]) -> str:
         if question_count
         else "# RAG Evaluation Harness Report (Golden Dataset)"
     )
+    primary_label = next(
+        (cfg["label"] for cfg in ABLATION_CONFIGS if ablation_runs.get(cfg["name"]) is primary), "first run"
+    )
     lines: List[str] = [
         title,
         "",
+        *(_format_metadata(metadata) if metadata else []),
         "## 1. Retrieval & Answer Accuracy Ablation Scorecard",
         "",
-        "| Configuration | Recall@1 | Recall@3 | Recall@5 | MRR@5 | NDCG@5 | Answer Accuracy | Faithfulness | Citation Recall | Abstention Acc | Retrieval Latency (ms) |",
-        "| :--- | :---: | :---: | :---: | :---: | :---: | :---: | :---: | :---: | :---: | :---: |",
+        "| Configuration | Recall@1 | Recall@3 | Recall@5 | MRR@5 | NDCG@5 | Answer Accuracy | Faithfulness (answered only) | Wrong Refusals | Citation Recall | Abstention Acc | Retrieval Latency (ms) |",
+        "| :--- | :---: | :---: | :---: | :---: | :---: | :---: | :---: | :---: | :---: | :---: | :---: |",
     ]
 
     for cfg in ABLATION_CONFIGS:
@@ -291,7 +406,8 @@ def format_markdown_report(ablation_runs: Dict[str, Dict[str, Any]]) -> str:
             f"{m['mrr_at_5']:.3f} | "
             f"{m['ndcg_at_5']:.3f} | "
             f"{m['answer_accuracy']*100:.1f}% | "
-            f"{m['faithfulness']*100:.1f}% | "
+            f"{_format_percent(m['faithfulness'])} | "
+            f"{_format_wrong_refusals(run)} | "
             f"{m['citation_recall']*100:.1f}% | "
             f"{m['abstention_accuracy']*100:.1f}% | "
             f"{m.get('avg_retrieval_latency_ms', m['avg_latency_ms']):.2f} |"
@@ -300,7 +416,7 @@ def format_markdown_report(ablation_runs: Dict[str, Dict[str, Any]]) -> str:
     lines.extend(
         [
             "",
-            "## 2. Breakdown by Question Category (`Hybrid RRF + Cross-Encoder Rerank`)",
+            f"## 2. Breakdown by Question Category (`{primary_label}`)",
             "",
             "| Category | Questions | Recall@5 | MRR@5 | Answer Accuracy |",
             "| :--- | :---: | :---: | :---: | :---: |",
@@ -312,6 +428,33 @@ def format_markdown_report(ablation_runs: Dict[str, Dict[str, Any]]) -> str:
         lines.append(
             f"| `{cat}` | {stats['count']} | {r5_str} | {mrr_str} | {stats['answer_accuracy']*100:.1f}% |"
         )
+
+    if metadata:
+        lines += [
+            "",
+            "## 3. What ran in each configuration",
+            "",
+            "| Configuration | Reranker actually used (questions) | Answers cut off | Date | Commit |",
+            "| :--- | :--- | :---: | :--- | :--- |",
+        ]
+        for cfg in ABLATION_CONFIGS:
+            run = ablation_runs.get(cfg["name"])
+            if run is None:
+                continue
+            origin = metadata["configs"].get(cfg["name"], {})
+            used = ", ".join(f"{name} ({count})" for name, count in run["rerankers_used"].items())
+            lines.append(
+                f"| {cfg['label']} | {used} | {run['truncated_answers']} | "
+                f"{origin.get('date', 'unknown')} | {origin.get('commit', 'unknown')} |"
+            )
+        cut_off = [
+            f"`{q['id']}` ({cfg['label']})"
+            for cfg in ABLATION_CONFIGS
+            for q in ablation_runs.get(cfg["name"], {}).get("questions", [])
+            if q.get("answer_truncated")
+        ]
+        if cut_off:
+            lines += ["", f"Cut off by the {MAX_OUTPUT_TOKENS}-token limit: {', '.join(cut_off)}."]
 
     lines.append("")
     return "\n".join(lines)
@@ -325,13 +468,15 @@ def run_evaluation_suite(
     answerer: str = "extractive",
     reranker: Optional[str] = None,
     seed: bool = True,
+    use_cache: bool = True,
 ) -> Dict[str, Any]:
     """
     Execute the full or single-config ablation evaluation suite and write JSON + Markdown reports.
 
     A Gemini run raises on any missing key, unavailable reranker or failed call, and writes
     no report. `reranker=None` uses the first available one. `seed=False` leaves the
-    database untouched.
+    database untouched. `use_cache=False` asks Gemini again even for stored answers.
+    Extractive and Gemini runs write to separate files.
     """
     from eval.question_bank import get_eval_questions
 
@@ -343,7 +488,8 @@ def run_evaluation_suite(
     else:
         configs_to_run = list(ABLATION_CONFIGS)
 
-    answer_source = create_answerer(answerer)
+    cache = ResponseCache(Path(__file__).resolve().parent / ".cache") if use_cache else None
+    answer_source = create_answerer(answerer, cache=cache)
     if answer_source.strict and env_flag("DISABLE_GEMINI_EMBEDDINGS"):
         raise EmbeddingError("A Gemini evaluation needs real embeddings; unset DISABLE_GEMINI_EMBEDDINGS.")
     if reranker is not None:
@@ -364,16 +510,30 @@ def run_evaluation_suite(
 
     reports_dir = output_dir or (settings.project_root / "eval" / "reports")
     reports_dir.mkdir(parents=True, exist_ok=True)
-    json_path = reports_dir / "latest_eval_report.json"
-    md_path = reports_dir / "latest_eval_report.md"
+    report_name = "latest_eval_report_gemini" if answerer == "gemini" else "latest_eval_report"
+    json_path = reports_dir / f"{report_name}.json"
+    md_path = reports_dir / f"{report_name}.md"
+    comparable = _comparable_settings(answer_source, reranker, question_set)
 
+    # Keep earlier configurations only if they ran under the same settings.
     existing_runs: Dict[str, Dict[str, Any]] = {}
+    config_origins: Dict[str, Dict[str, str]] = {}
     if selected_config and question_set == "golden_only" and json_path.exists():
         try:
-            existing_runs = json.loads(json_path.read_text(encoding="utf-8")).get("ablation_runs", {})
-        except Exception:
-            existing_runs = {}
+            previous = json.loads(json_path.read_text(encoding="utf-8"))
+            previous_meta = previous["metadata"]
+            if previous["dataset_size"] == len(dataset) and all(
+                previous_meta.get(name) == value for name, value in comparable.items()
+            ):
+                existing_runs = previous["ablation_runs"]
+                config_origins = previous_meta["configs"]
+        except (KeyError, TypeError, ValueError):
+            logger.info("Not merging with the existing report: it has no usable run details.")
 
+    origin = {
+        "date": datetime.now(timezone.utc).isoformat(timespec="seconds"),
+        "commit": _current_commit(),
+    }
     ablation_runs: Dict[str, Dict[str, Any]] = dict(existing_runs)
     for cfg in configs_to_run:
         res = evaluate_configuration(
@@ -384,6 +544,12 @@ def run_evaluation_suite(
             reranker=reranker,
         )
         ablation_runs[cfg["name"]] = res
+        config_origins[cfg["name"]] = origin
+
+    # Embeddings are re-read here because a fallback may have happened during the run.
+    metadata = {**origin, **comparable, "embeddings": embedding_label(), "configs": config_origins}
+    if answer_source.name == "gemini":
+        metadata.update(api_calls=answer_source.api_calls, cache_hits=answer_source.cache_hits)
 
     golden_count = sum(1 for q in dataset if q.get("source", "golden") == "golden")
     synthetic_count = sum(1 for q in dataset if q.get("source") == "synthetic")
@@ -393,12 +559,13 @@ def run_evaluation_suite(
         "doc_id": doc_id,
         "golden_count": golden_count,
         "synthetic_count": synthetic_count,
+        "metadata": metadata,
         "ablation_runs": ablation_runs,
     }
 
     if question_set == "golden_only":
         json_path.write_text(json.dumps(full_payload, indent=2), encoding="utf-8")
-        md_report = format_markdown_report(ablation_runs)
+        md_report = format_markdown_report(ablation_runs, metadata)
         md_path.write_text(md_report, encoding="utf-8")
 
     return full_payload
@@ -436,6 +603,9 @@ def _build_parser() -> argparse.ArgumentParser:
         choices=[cfg["name"] for cfg in ABLATION_CONFIGS],
         help="Run one retrieval configuration instead of all four.",
     )
+    parser.add_argument(
+        "--no-cache", action="store_true", help="Ask Gemini again even if an answer is already stored."
+    )
     parser.add_argument("--output-dir", type=Path, help="Where to write the reports (default: eval/reports).")
     return parser
 
@@ -455,6 +625,7 @@ def main(argv: Optional[List[str]] = None) -> int:
             answerer=args.answerer,
             reranker=args.reranker or ("lexical" if offline else "cross-encoder"),
             seed=not offline,
+            use_cache=not args.no_cache,
         )
     except (LLMGenerationError, EmbeddingError, RerankerUnavailableError) as exc:
         message = str(exc)
@@ -463,7 +634,7 @@ def main(argv: Optional[List[str]] = None) -> int:
             message = message.replace(key, "***")
         print(f"Evaluation stopped, no report written: {message}", file=sys.stderr)
         return 1
-    print(format_markdown_report(suite["ablation_runs"]))
+    print(format_markdown_report(suite["ablation_runs"], suite.get("metadata")))
     return 0
 
 

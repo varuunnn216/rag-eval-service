@@ -5,7 +5,7 @@ import json
 import logging
 import re
 import time
-from typing import Any, Callable, Dict, List, Optional, Tuple
+from typing import Any, Callable, Dict, List, NamedTuple, Optional, Tuple
 import urllib.error
 import urllib.request
 
@@ -41,8 +41,24 @@ class LLMGenerationError(RuntimeError):
     """Raised when the Gemini LLM call fails or GEMINI_API_KEY is missing."""
 
 
-# `(prompt, system_prompt) -> (text, prompt_tokens, completion_tokens)`
-LLMCaller = Callable[[str, str], Tuple[str, int, int]]
+MAX_OUTPUT_TOKENS = 300
+
+
+class LLMResult(NamedTuple):
+    text: str
+    prompt_tokens: int
+    completion_tokens: int
+    finish_reason: str = ""
+    model: str = ""
+
+    @property
+    def truncated(self) -> bool:
+        """True if the answer was cut off by the output token limit."""
+        return self.finish_reason == "MAX_TOKENS"
+
+
+# `(prompt, system_prompt) -> LLMResult`; a plain `(text, prompt_tokens, completion_tokens)` also works.
+LLMCaller = Callable[[str, str], Tuple[Any, ...]]
 
 # Process-wide hook for unit tests only. It affects every request in the process, so
 # application code must pass `llm_caller` to `answer_question` instead.
@@ -256,13 +272,10 @@ def call_gemini_llm(
     system_prompt: str = SYSTEM_PROMPT,
     model_override: Optional[str] = None,
     temperature: Optional[float] = None,
-) -> Tuple[str, int, int]:
-    """
-    Generate an answer with Gemini, or with the unit-test hook if one is registered.
-    Returns `(answer_text, prompt_tokens, completion_tokens)`.
-    """
+) -> LLMResult:
+    """Generate an answer with Gemini, or with the unit-test hook if one is registered."""
     if _custom_llm_caller is not None:
-        return _custom_llm_caller(prompt, system_prompt)
+        return LLMResult(*_custom_llm_caller(prompt, system_prompt))
     return request_gemini(prompt, system_prompt, model_override, temperature)
 
 
@@ -272,10 +285,9 @@ def request_gemini(
     model_override: Optional[str] = None,
     temperature: Optional[float] = None,
     allow_model_fallback: bool = True,
-) -> Tuple[str, int, int]:
+) -> LLMResult:
     """
     Execute a real Gemini API call.
-    Returns `(answer_text, prompt_tokens, completion_tokens)`.
     Raises `LLMGenerationError` if GEMINI_API_KEY is missing or the API call fails.
     Never silently falls back to pasting chunks. With `allow_model_fallback=False` it
     also never answers with a different model than the one requested.
@@ -300,7 +312,7 @@ def request_gemini(
         cfg_kwargs = {
             "system_instruction": system_prompt,
             "temperature": temp_val,
-            "max_output_tokens": 300,
+            "max_output_tokens": MAX_OUTPUT_TOKENS,
         }
         if hasattr(types, "ThinkingConfig"):
             cfg_kwargs["thinking_config"] = types.ThinkingConfig(thinking_budget=0)
@@ -321,7 +333,10 @@ def request_gemini(
         usage = getattr(response, "usage_metadata", None)
         p_tok = getattr(usage, "prompt_token_count", 0) or estimate_token_count(prompt)
         c_tok = getattr(usage, "candidates_token_count", 0) or estimate_token_count(text)
-        return text, int(p_tok), int(c_tok)
+        sdk_candidates = getattr(response, "candidates", None) or []
+        reason = getattr(sdk_candidates[0], "finish_reason", None) if sdk_candidates else None
+        finish_reason = str(getattr(reason, "name", reason) or "")
+        return LLMResult(text, int(p_tok), int(c_tok), finish_reason, model_name)
     except ImportError:
         pass
     except Exception as exc:
@@ -342,7 +357,7 @@ def request_gemini(
         for use_thinking_cfg in (True, False):
             gen_cfg: Dict[str, Any] = {
                 "temperature": temp_val,
-                "maxOutputTokens": 300,
+                "maxOutputTokens": MAX_OUTPUT_TOKENS,
             }
             if use_thinking_cfg:
                 if "2.5" in candidate_model:
@@ -399,7 +414,7 @@ def request_gemini(
     usage = body.get("usageMetadata") or {}
     p_tok = int(usage.get("promptTokenCount") or estimate_token_count(prompt))
     c_tok = int(usage.get("candidatesTokenCount") or estimate_token_count(text))
-    return text, p_tok, c_tok
+    return LLMResult(text, p_tok, c_tok, str(candidates[0].get("finishReason") or ""), candidate_model)
 
 
 def compute_claim_sentence_similarity(claim: str, sentence: str) -> float:
@@ -740,9 +755,9 @@ def answer_question(
     evaluation can't score a failure as if it were an answer.
     """
 
-    def _generate(user_prompt: str) -> Tuple[str, int, int]:
+    def _generate(user_prompt: str) -> LLMResult:
         if llm_caller is not None:
-            return llm_caller(user_prompt, SYSTEM_PROMPT)
+            return LLMResult(*llm_caller(user_prompt, SYSTEM_PROMPT))
         return call_gemini_llm(
             user_prompt,
             SYSTEM_PROMPT,
@@ -868,7 +883,8 @@ def answer_question(
     full_prompt_display = f"[System Instruction]\n{SYSTEM_PROMPT}\n\n[User Prompt]\n{prompt}"
     t_gen = time.perf_counter()
     try:
-        raw_answer, prompt_tok, completion_tok = _generate(prompt)
+        result = _generate(prompt)
+        raw_answer, prompt_tok, completion_tok = result[:3]
     except LLMGenerationError as exc:
         if strict:
             raise
@@ -932,13 +948,15 @@ def answer_question(
             fallback_display = f"[System Instruction]\n{SYSTEM_PROMPT}\n\n[User Prompt]\n{fallback_prompt}"
             try:
                 t_retry = time.perf_counter()
-                retry_raw, retry_p_tok, retry_c_tok = _generate(fallback_prompt)
+                retry = _generate(fallback_prompt)
+                retry_raw, retry_p_tok, retry_c_tok = retry[:3]
                 gen_ms = round(gen_ms + (time.perf_counter() - t_retry) * 1000.0, 2)
                 prompt_tok += retry_p_tok
                 completion_tok += retry_c_tok
                 full_prompt_display = fallback_display
                 if not _is_abstain_text(retry_raw):
                     raw_answer = retry_raw
+                    result = retry
                     selected_chunks = fallback_chunks
                     llm_chunks = fallback_chunks
                     for idx_fc, fc in enumerate(fallback_chunks, start=1):
@@ -1022,6 +1040,7 @@ def answer_question(
     return AskResponse(
         question=request.question,
         answer=cleaned_answer,
+        answer_truncated=result.truncated,
         abstained=False,
         error=None,
         citations=citations,

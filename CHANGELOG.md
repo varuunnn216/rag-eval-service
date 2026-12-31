@@ -3,6 +3,10 @@
 All notable documentation and repository updates to `rag-eval-service` are documented in this file.
 
 ## Unreleased
+- Gemini evaluation answers are cached in `eval/.cache/` by a hash of model, system prompt, temperature, output token limit and prompt; `--no-cache` skips it.
+- Evaluation reports now record the answer model, embeddings, reranker actually used, search backend, corpus size, date and commit. Gemini runs write to `latest_eval_report_gemini.*`, and a single-config run only merges into an existing report made with the same settings.
+- Faithfulness is now averaged over answered questions only (refusals used to count as 100%), and wrong refusals are reported separately.
+- `/ask` responses and evaluation reports now flag answers cut off by the 300-token output limit (`answer_truncated`).
 - Added a GitHub Actions workflow that runs the offline tests and the extractive evaluation on every pull request, with no API key.
 - `python -m eval.runner` now takes `--answerer gemini|extractive`, `--reranker cross-encoder|gemini|lexical`, `--config` and `--output-dir`. A Gemini run stops, and writes no report, on a missing key, an unavailable reranker or any failed answer, embedding or database call, including the adaptive retry. The extractive run makes no API calls and no longer touches the database.
 - The evaluation passes its answerer to `answer_question` per call instead of swapping it in process-wide, so an evaluation on the server can no longer change live `/ask` answers.

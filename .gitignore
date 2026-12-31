@@ -18,6 +18,9 @@ env/
 .pgdata/
 pgdata/
 
+# Cached model responses from evaluations
+eval/.cache/
+
 # Pytest & coverage
 .pytest_cache/
 .coverage

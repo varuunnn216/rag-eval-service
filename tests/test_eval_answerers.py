@@ -10,7 +10,7 @@ from unittest import mock
 
 from app.config import Settings
 from app.generation import generator
-from app.generation.generator import ABSTENTION_MESSAGE, LLMGenerationError, answer_question
+from app.generation.generator import ABSTENTION_MESSAGE, LLMGenerationError, LLMResult, answer_question
 from app.ingestion.embedder import EmbeddingError, EmbeddingService
 from app.retrieval import hybrid, reranker
 from app.retrieval.reranker import RerankerUnavailableError, rerank_chunks
@@ -46,7 +46,7 @@ def _patched_pipeline():
 class PerCallAnswererTests(unittest.TestCase):
     def test_answerer_applies_to_one_call_only(self) -> None:
         with _patched_pipeline(), mock.patch.object(
-            generator, "request_gemini", return_value=("Live answer [1].", 1, 1)
+            generator, "request_gemini", return_value=LLMResult("Live answer [1].", 1, 1)
         ):
             evaluated = answer_question(
                 AskRequest(question="What is fact 1?"), llm_caller=lambda _p, _s: ("Eval answer [1].", 1, 1)
@@ -63,7 +63,7 @@ class PerCallAnswererTests(unittest.TestCase):
             return "Eval answer [1].", 1, 1
 
         with _patched_pipeline(), mock.patch.object(
-            generator, "request_gemini", return_value=("Live answer [1].", 1, 1)
+            generator, "request_gemini", return_value=LLMResult("Live answer [1].", 1, 1)
         ):
             answer_question(AskRequest(question="What is fact 1?"), llm_caller=answerer)
         self.assertEqual(live_answers, ["Live answer [1]."])
@@ -184,7 +184,7 @@ class GeminiAnswererTests(unittest.TestCase):
     def test_never_switches_model_and_rejects_empty_answers(self) -> None:
         settings = Settings(gemini_api_key=FAKE_KEY, generation_model="model-x")
         with mock.patch.object(answerers, "get_settings", return_value=settings), mock.patch.object(
-            answerers, "request_gemini", return_value=("", 1, 0)
+            answerers, "request_gemini", return_value=LLMResult("", 1, 0)
         ) as request:
             with self.assertRaisesRegex(LLMGenerationError, "empty"):
                 answerers.create_answerer("gemini")("p", "s")

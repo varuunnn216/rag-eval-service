@@ -220,6 +220,10 @@ try:
             default=None,
             description="Human-readable explanation for why the pipeline abstained",
         )
+        answer_truncated: bool = Field(
+            default=False,
+            description="True when the answer was cut off by the output token limit",
+        )
         error: Optional[str] = Field(
             default=None,
             description="Explicit LLM error message when generation fails",
@@ -363,6 +367,7 @@ except ImportError:
         answer: str
         abstained: bool = False
         abstain_reason: Optional[str] = None
+        answer_truncated: bool = False
         error: Optional[str] = None
         citations: List[Citation] = field(default_factory=list)
         verified_citations_count: int = 0
