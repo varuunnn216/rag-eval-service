@@ -3,6 +3,7 @@
 All notable documentation and repository updates to `rag-eval-service` are documented in this file.
 
 ## Unreleased
+- `python -m eval.runner --questions q01,q35` runs a trial on chosen questions and writes `trial_eval_report*` instead of the main report.
 - Gemini evaluation runs now include an LLM judge (`--judge-model`, default `gemini-3.5-flash`): faithfulness claim by claim against the exact context sent to the answering model, and correctness against the expected answer in a separate call. Replies are validated JSON, retried once if invalid, and cached like the answers.
 - Gemini evaluation runs now wait and retry on 429 and 503 responses, up to 4 tries per call, before stopping. Live requests don't wait.
 - The demo's evaluation tab now warns when a report came from the extractive stand-in or doesn't record how it was made, and no longer calls the rerank row a cross-encoder.

@@ -443,10 +443,12 @@ def format_markdown_report(
     """Format a Markdown benchmark scorecard comparing all ablation modes."""
     primary = ablation_runs.get("hybrid_rrf_rerank") or next(iter(ablation_runs.values()))
     question_count = primary.get("total_questions")
+    is_trial = bool(metadata) and metadata["question_set"] == "trial"
+    dataset_name = "Trial" if is_trial else "Golden Dataset"
     title = (
-        f"# RAG Evaluation Harness Report ({question_count}-Question Golden Dataset)"
+        f"# RAG Evaluation Harness Report ({question_count}-Question {dataset_name})"
         if question_count
-        else "# RAG Evaluation Harness Report (Golden Dataset)"
+        else f"# RAG Evaluation Harness Report ({dataset_name})"
     )
     primary_label = next(
         (cfg["label"] for cfg in ABLATION_CONFIGS if ablation_runs.get(cfg["name"]) is primary), "first run"
@@ -532,6 +534,18 @@ def format_markdown_report(
     return "\n".join(lines)
 
 
+def _select_questions(question_ids: List[str]) -> List[Dict[str, Any]]:
+    """Approved questions with these ids, in the order given. Raises ValueError for unknown ids."""
+    from eval.question_bank import get_eval_questions
+
+    by_id = {q["id"]: q for q in get_eval_questions(question_set="golden_and_synthetic")}
+    wanted = list(dict.fromkeys(question_ids))
+    unknown = [qid for qid in wanted if qid not in by_id]
+    if unknown or not wanted:
+        raise ValueError(f"Unknown or unapproved question ids: {', '.join(unknown) or '(none given)'}")
+    return [by_id[qid] for qid in wanted]
+
+
 def run_evaluation_suite(
     output_dir: Path | None = None,
     selected_config: Optional[str] = None,
@@ -542,6 +556,7 @@ def run_evaluation_suite(
     seed: bool = True,
     use_cache: bool = True,
     judge_model: str = DEFAULT_JUDGE_MODEL,
+    question_ids: Optional[List[str]] = None,
 ) -> Dict[str, Any]:
     """
     Execute the full or single-config ablation evaluation suite and write JSON + Markdown reports.
@@ -549,7 +564,9 @@ def run_evaluation_suite(
     A Gemini run also scores the answers with `judge_model`. It raises on any missing key, unavailable reranker or failed call, and writes
     no report. `reranker=None` uses the first available one. `seed=False` leaves the
     database untouched. `use_cache=False` asks Gemini again even for stored answers.
-    Extractive and Gemini runs write to separate files.
+    Extractive and Gemini runs write to separate files. `question_ids` makes this a trial
+    run on those questions only, which writes `trial_eval_report*` and leaves the main
+    reports alone.
     """
     from eval.question_bank import get_eval_questions
 
@@ -562,6 +579,8 @@ def run_evaluation_suite(
         configs_to_run = list(ABLATION_CONFIGS)
 
     cache = ResponseCache(Path(__file__).resolve().parent / ".cache") if use_cache else None
+    trial = question_ids is not None
+    dataset = _select_questions(question_ids) if trial else None
     answer_source = create_answerer(answerer, cache=cache)
     judge = GeminiJudge(judge_model, cache) if answer_source.name == "gemini" else None
     if answer_source.strict and env_flag("DISABLE_GEMINI_EMBEDDINGS"):
@@ -570,7 +589,10 @@ def run_evaluation_suite(
         ensure_reranker_available(reranker)
 
     settings = get_settings()
-    dataset = get_eval_questions(question_set=question_set, doc_id=doc_id)
+    if trial:
+        question_set = "trial"
+    else:
+        dataset = get_eval_questions(question_set=question_set, doc_id=doc_id)
 
     if seed:
         from app.ingestion.seed import seed_corpus
@@ -584,7 +606,9 @@ def run_evaluation_suite(
 
     reports_dir = output_dir or (settings.project_root / "eval" / "reports")
     reports_dir.mkdir(parents=True, exist_ok=True)
-    report_name = "latest_eval_report_gemini" if answerer == "gemini" else "latest_eval_report"
+    report_name = "trial_eval_report" if trial else "latest_eval_report"
+    if answerer == "gemini":
+        report_name += "_gemini"
     json_path = reports_dir / f"{report_name}.json"
     md_path = reports_dir / f"{report_name}.md"
     comparable = _comparable_settings(answer_source, judge, reranker, question_set)
@@ -640,7 +664,7 @@ def run_evaluation_suite(
         "ablation_runs": ablation_runs,
     }
 
-    if question_set == "golden_only":
+    if trial or question_set == "golden_only":
         json_path.write_text(json.dumps(full_payload, indent=2), encoding="utf-8")
         md_report = format_markdown_report(ablation_runs, metadata)
         md_path.write_text(md_report, encoding="utf-8")
@@ -688,6 +712,12 @@ def _build_parser() -> argparse.ArgumentParser:
     parser.add_argument(
         "--no-cache", action="store_true", help="Ask Gemini again even if an answer is already stored."
     )
+    parser.add_argument(
+        "--questions",
+        type=lambda text: [qid.strip() for qid in text.split(",") if qid.strip()],
+        metavar="ID,ID",
+        help="Trial run on these question ids only. Writes trial_eval_report* and leaves the main report alone.",
+    )
     parser.add_argument("--output-dir", type=Path, help="Where to write the reports (default: eval/reports).")
     return parser
 
@@ -698,6 +728,11 @@ def main(argv: Optional[List[str]] = None) -> int:
     offline = args.answerer == "extractive"
     if offline and args.reranker == "gemini":
         parser.error("--reranker gemini calls the API, but the extractive answerer runs offline")
+    if args.questions is not None:
+        try:
+            _select_questions(args.questions)
+        except ValueError as exc:
+            parser.error(str(exc))
     if offline:
         _go_offline()
     try:
@@ -709,6 +744,7 @@ def main(argv: Optional[List[str]] = None) -> int:
             seed=not offline,
             use_cache=not args.no_cache,
             judge_model=args.judge_model,
+            question_ids=args.questions,
         )
     except (LLMGenerationError, EmbeddingError, RerankerUnavailableError) as exc:
         message = str(exc)

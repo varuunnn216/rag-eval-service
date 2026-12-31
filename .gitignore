@@ -21,6 +21,9 @@ pgdata/
 # Cached model responses from evaluations
 eval/.cache/
 
+# Reports from trial runs on chosen questions
+eval/reports/trial_eval_report*
+
 # Pytest & coverage
 .pytest_cache/
 .coverage

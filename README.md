@@ -119,6 +119,8 @@ BASE_URL=http://127.0.0.1:8000 python3 -m unittest tests/test_security.py -v
 
 Every pull request runs the offline tests and the extractive evaluation in [GitHub Actions](.github/workflows/ci.yml), without an API key.
 
+To try a few questions first, pass their ids: `--questions q01,q35`. A trial writes `trial_eval_report*` (not committed) and never changes the main report.
+
 `--reranker` accepts `cross-encoder`, `gemini` or `lexical` and stops if that one isn't available. The default is `cross-encoder` for Gemini runs and `lexical` for extractive runs. Add `--config hybrid_rrf_rerank` to run one retrieval setup instead of all four.
 
 Extractive runs write `latest_eval_report.*` and Gemini runs write `latest_eval_report_gemini.*`. Each report records the answer model, the embeddings and reranker actually used, corpus size, date and commit. It scores faithfulness on answered questions only, counts wrong refusals separately, and lists answers cut off by the 300-token limit.
