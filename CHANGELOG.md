@@ -3,6 +3,9 @@
 All notable documentation and repository updates to `rag-eval-service` are documented in this file.
 
 ## Unreleased
+- The judge's default model, and the question generator's, are now `gemini-3.6-flash`: Google serves `gemini-3.5-flash` requests as `gemini-3.6-flash`. Evaluation reports record the model versions Google actually returned for answers and judge verdicts.
+- A 429 for a daily quota, or one asking to wait more than 90 seconds, now stops at once instead of being retried.
+- Requests to Flash-Lite models are spaced at least 7.5 seconds apart (8 a minute).
 - The correctness judge now grades only what the question asks for: leaving out reference details the question doesn't ask for no longer lowers the verdict. `python -m eval.judge_check` checks the judge on 12 hand-written answers (9 correctness, 3 with a false claim) before a full run.
 - Gemini evaluation runs no longer stop at the first embedding with "the client has been closed". The embedding, answer and judge steps are now also tested through Google's real client library against a local HTTP server.
 - README now explains both ways to run the app: an offline preview without a key, and real mode with Gemini.

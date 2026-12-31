@@ -82,7 +82,7 @@ class Settings:
     embedding_model: str = "gemini-embedding-001"
     embedding_dim: int = 768
     generation_model: str = "gemini-3.5-flash-lite"
-    generator_model: str = "gemini-3.5-flash"
+    generator_model: str = "gemini-3.6-flash"
     reranker_model: str = "cross-encoder/ms-marco-MiniLM-L-6-v2"
     demo_mode: bool = False
     admin_token: str = ""
@@ -116,7 +116,7 @@ class Settings:
             embedding_model=os.getenv("EMBEDDING_MODEL", "gemini-embedding-001"),
             embedding_dim=_env_int("EMBEDDING_DIM", 768),
             generation_model=os.getenv("GENERATION_MODEL", "gemini-3.5-flash-lite"),
-            generator_model=os.getenv("GENERATOR_MODEL", "gemini-3.5-flash"),
+            generator_model=os.getenv("GENERATOR_MODEL", "gemini-3.6-flash"),
             reranker_model=os.getenv("RERANKER_MODEL", "cross-encoder/ms-marco-MiniLM-L-6-v2"),
             demo_mode=_env_bool("DEMO_MODE", False),
             admin_token=os.getenv("ADMIN_TOKEN", ""),

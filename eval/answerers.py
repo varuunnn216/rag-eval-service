@@ -3,6 +3,7 @@
 from __future__ import annotations
 
 import re
+from collections import Counter
 from typing import Any, Dict, List, Optional, Tuple
 
 from app.config import get_settings
@@ -84,6 +85,11 @@ def _grounded_eval_synthesizer(prompt: str, system_prompt: str) -> Tuple[str, in
     return answer_text, 160, max(12, len(answer_text.split()))
 
 
+def version_label(model_version: str) -> str:
+    """How a reply's model version is counted in the report; older cache entries lack one."""
+    return model_version or "not recorded"
+
+
 class ExtractiveAnswerer:
     """Copies matching sentences from the retrieved text. Free and offline; not a language model."""
 
@@ -122,6 +128,8 @@ class GeminiAnswerer:
         self.cache = cache
         self.api_calls = 0
         self.cache_hits = 0
+        # Which model version Google says produced each answer used, cached ones included.
+        self.model_versions: Counter = Counter()
 
     def __call__(self, prompt: str, system_prompt: str) -> LLMResult:
         key = ResponseCache.key(
@@ -134,7 +142,9 @@ class GeminiAnswerer:
         stored: Optional[Dict[str, Any]] = self.cache.get(key) if self.cache else None
         if stored is not None:
             self.cache_hits += 1
-            return LLMResult(**{field: stored[field] for field in LLMResult._fields if field in stored})
+            result = LLMResult(**{field: stored[field] for field in LLMResult._fields if field in stored})
+            self.model_versions[version_label(result.model_version)] += 1
+            return result
 
         self.api_calls += 1
         result = request_gemini(
@@ -151,6 +161,7 @@ class GeminiAnswerer:
             )
         if self.cache:
             self.cache.put(key, result._asdict())
+        self.model_versions[version_label(result.model_version)] += 1
         return result
 
 

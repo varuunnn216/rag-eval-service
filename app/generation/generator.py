@@ -12,7 +12,7 @@ import urllib.request
 from app.config import get_settings
 from app.ingestion.chunker import estimate_token_count, linearize_tables
 from app.ingestion.embedder import _deterministic_feature_embedding
-from app.retry import RETRYABLE_STATUS, call_with_retries, status_code
+from app.retry import RETRYABLE_STATUS, call_with_retries, status_code, wait_for_turn
 from app.retrieval.hybrid import retrieve_candidates, retrieve_candidates_with_timing
 from app.schemas import AskRequest, AskResponse, Citation, RetrievedChunk
 
@@ -54,6 +54,8 @@ class LLMResult(NamedTuple):
     completion_tokens: int
     finish_reason: str = ""
     model: str = ""
+    # The model version Google says answered, which can differ from the name requested.
+    model_version: str = ""
 
     @property
     def truncated(self) -> bool:
@@ -348,6 +350,7 @@ def _request_gemini_once(
         elif model_name not in _THINKING_CONFIG_REJECTED and hasattr(types, "ThinkingConfig"):
             cfg_kwargs["thinking_config"] = types.ThinkingConfig(thinking_budget=0)
         try:
+            wait_for_turn(model_name)
             response = client.models.generate_content(
                 model=model_name,
                 contents=prompt,
@@ -358,6 +361,7 @@ def _request_gemini_once(
             if status_code(exc) in RETRYABLE_STATUS or "thinking_config" not in cfg_kwargs:
                 raise
             cfg_kwargs.pop("thinking_config")
+            wait_for_turn(model_name)
             response = client.models.generate_content(
                 model=model_name,
                 contents=prompt,
@@ -372,7 +376,8 @@ def _request_gemini_once(
         sdk_candidates = getattr(response, "candidates", None) or []
         reason = getattr(sdk_candidates[0], "finish_reason", None) if sdk_candidates else None
         finish_reason = str(getattr(reason, "name", reason) or "")
-        return LLMResult(text, int(p_tok), int(c_tok), finish_reason, model_name)
+        version = str(getattr(response, "model_version", "") or "")
+        return LLMResult(text, int(p_tok), int(c_tok), finish_reason, model_name, version)
     except ImportError:
         pass
     except Exception as exc:
@@ -417,6 +422,7 @@ def _request_gemini_once(
                 method="POST",
             )
             try:
+                wait_for_turn(candidate_model)
                 with urllib.request.urlopen(req, timeout=120 if json_output else 20) as resp:
                     body = json.loads(resp.read().decode("utf-8"))
                 break
@@ -453,7 +459,10 @@ def _request_gemini_once(
     usage = body.get("usageMetadata") or {}
     p_tok = int(usage.get("promptTokenCount") or estimate_token_count(prompt))
     c_tok = int(usage.get("candidatesTokenCount") or estimate_token_count(text))
-    return LLMResult(text, p_tok, c_tok, str(candidates[0].get("finishReason") or ""), candidate_model)
+    return LLMResult(
+        text, p_tok, c_tok, str(candidates[0].get("finishReason") or ""), candidate_model,
+        str(body.get("modelVersion") or ""),
+    )
 
 
 def compute_claim_sentence_similarity(claim: str, sentence: str) -> float:

@@ -74,7 +74,7 @@ ids = os.environ["QUESTION_IDS"].split(",")
 configs = [c for c in runner.ABLATION_CONFIGS if c["name"] == "hybrid_rrf_rerank"]
 limit = {
     r["type"]: r["calls"]
-    for r in budget.max_gemini_calls(runner._select_questions(ids), configs, "lexical", "gemini-3.5-flash")
+    for r in budget.max_gemini_calls(runner._select_questions(ids), configs, "lexical", "gemini-3.6-flash")
 }
 with mock.patch("google.genai.Client", return_value=NS(models=FakeModels())), mock.patch(
     "socket.getaddrinfo", side_effect=AssertionError("network used")

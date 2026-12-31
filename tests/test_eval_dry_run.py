@@ -64,7 +64,7 @@ class DryRunCommandTests(unittest.TestCase):
         text = self._main(["--answerer", "gemini", "--questions", "q01", "--config", "sparse_only", "--dry-run"])
         self.assertIn("Dry run: 1 questions", text)
         self.assertIn("| Answers | gemini-3.5-flash-lite | 2 |", text)
-        self.assertIn("| Judge | gemini-3.5-flash | 4 |", text)
+        self.assertIn("| Judge | gemini-3.6-flash | 4 |", text)
 
     def test_extractive_dry_run_is_zero(self) -> None:
         self.assertIn("**0**", self._main(["--dry-run"]))

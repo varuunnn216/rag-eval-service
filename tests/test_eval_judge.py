@@ -52,7 +52,7 @@ class GeminiJudgeTests(JudgeTestCase):
         self.replies(CLAIMS)
         self.assertEqual(self.judge.faithfulness("q", "a", "ctx").score, 0.5)
         kwargs = self.request.call_args.kwargs
-        self.assertEqual(kwargs["model_override"], "gemini-3.5-flash")
+        self.assertEqual(kwargs["model_override"], "gemini-3.6-flash")
         self.assertEqual(kwargs["max_output_tokens"], JUDGE_MAX_OUTPUT_TOKENS)
         self.assertGreater(JUDGE_MAX_OUTPUT_TOKENS, generator.MAX_OUTPUT_TOKENS)
         self.assertFalse(kwargs["allow_model_fallback"])

@@ -109,7 +109,8 @@ In both modes, **Run selected** and **Run all 4** on the evaluation tab use the 
 python3 -m eval.runner --answerer extractive
 
 # Real evaluation: Gemini writes the answers and embeddings (uses your API quota).
-# Waits and retries when Gemini is busy (429 or 503), up to 4 tries per call. Stops with an
+# Waits and retries when Gemini is busy (429 or 503), up to 4 tries per call, but not when a
+# daily quota is used up. Sends Flash-Lite at most 8 requests a minute. Stops with an
 # error, and writes no report, if that isn't enough, any other call fails or the key is missing.
 python3 -m eval.runner --answerer gemini --reranker cross-encoder
 
@@ -135,7 +136,7 @@ To try a few questions first, pass their ids: `--questions q01,q35`. A trial wri
 
 Extractive runs write `latest_eval_report.*` and Gemini runs write `latest_eval_report_gemini.*`. Each report records the answer model, the embeddings and reranker actually used, corpus size, date and commit. It scores faithfulness on answered questions only, counts wrong refusals separately, and lists answers cut off by the 300-token limit.
 
-In a Gemini run, a second model (`gemini-3.5-flash`, or `--judge-model`) judges each answer in two separate calls. **Faithfulness** splits the answer into claims and checks each against the exact context the answering model was given, without seeing the expected answer. **Correctness** compares the answer with the expected answer and key facts: correct, partial or wrong. The JSON report keeps every claim, quote and reason so the verdicts can be checked by hand.
+In a Gemini run, a second model (`gemini-3.6-flash`, or `--judge-model`) judges each answer in two separate calls. **Faithfulness** splits the answer into claims and checks each against the exact context the answering model was given, without seeing the expected answer. **Correctness** compares the answer with the expected answer and key facts: correct, partial or wrong. The JSON report keeps every claim, quote and reason so the verdicts can be checked by hand.
 
 Gemini answers and judge replies are cached in `eval/.cache/` (not committed), so a run that stopped partway or is repeated only pays for what is new. Changing the model, system prompt, temperature, token limit or prompt asks Gemini again; so does `--no-cache`. Embedding and Gemini-reranker calls are not cached between runs.
 

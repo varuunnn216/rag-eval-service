@@ -9,6 +9,7 @@ LLM judge: a second Gemini model that scores each answer in two separate calls.
 from __future__ import annotations
 
 import json
+from collections import Counter
 from typing import Any, Dict, List, Literal, Optional, Sequence, Type, TypeVar
 
 from pydantic import BaseModel, ConfigDict, Field, ValidationError
@@ -19,7 +20,7 @@ from app.retry import EVAL_TRIES
 from app.schemas import AskResponse
 from eval.cache import ResponseCache
 
-DEFAULT_JUDGE_MODEL = "gemini-3.5-flash"
+DEFAULT_JUDGE_MODEL = "gemini-3.6-flash"
 # Room for every claim with its evidence, plus the model's own thinking, which counts too.
 JUDGE_MAX_OUTPUT_TOKENS = 8192
 # The first reply and one retry if it isn't valid.
@@ -117,6 +118,8 @@ class GeminiJudge:
         self.cache = cache
         self.api_calls = 0
         self.cache_hits = 0
+        # Which model version Google says gave each verdict used, cached ones included.
+        self.model_versions: Counter = Counter()
 
     def faithfulness(self, question: str, answer: str, context: str) -> FaithfulnessVerdict:
         prompt = "\n\n".join(
@@ -153,6 +156,7 @@ class GeminiJudge:
                 pass  # Written by an older format: ask again.
             else:
                 self.cache_hits += 1
+                self.model_versions[stored.get("model_version") or "not recorded"] += 1
                 return verdict
 
         problem = ""
@@ -176,6 +180,7 @@ class GeminiJudge:
                 continue
             if self.cache:
                 self.cache.put(key, result._asdict())
+            self.model_versions[result.model_version or "not recorded"] += 1
             return verdict
         raise JudgeError(f"{self.model} gave an invalid verdict {JUDGE_ATTEMPTS} times.{problem[:400]}")
 

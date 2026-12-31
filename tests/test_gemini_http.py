@@ -116,6 +116,7 @@ class GeminiHttpTests(unittest.TestCase):
             mock.patch.object(judge_module, "get_settings", return_value=SETTINGS),
             mock.patch.dict(embedder._EMBEDDING_CACHE, {}, clear=True),
             mock.patch.object(generator, "_THINKING_CONFIG_REJECTED", set()),
+            mock.patch.dict(retry._last_request, clear=True),
         ):
             patcher.start()
             self.addCleanup(patcher.stop)
@@ -150,12 +151,32 @@ class GeminiHttpTests(unittest.TestCase):
 
     def test_answer(self) -> None:
         result = GeminiAnswerer()("the prompt", "the system prompt")
-        self.assertEqual(result, ("m defaults to 16 [1].", 11, 7, "STOP", "gemini-3.5-flash-lite"))
+        # "fake" is the modelVersion the server reports.
+        self.assertEqual(result, ("m defaults to 16 [1].", 11, 7, "STOP", "gemini-3.5-flash-lite", "fake"))
         request = self.gemini.requests[0]
         self.assertTrue(request["path"].endswith("/models/gemini-3.5-flash-lite:generateContent"))
         self.assertEqual(request["body"]["systemInstruction"]["parts"][0]["text"], "the system prompt")
         self.assertEqual(request["body"]["generationConfig"]["maxOutputTokens"], 300)
         self.assertEqual(request["body"]["generationConfig"]["temperature"], 0.0)
+
+    def test_daily_quota_stops_without_retrying(self) -> None:
+        self.gemini.queue = [error_reply(429, "RESOURCE_EXHAUSTED", [
+            {"@type": "type.googleapis.com/google.rpc.QuotaFailure",
+             "violations": [{"quotaId": "GenerateRequestsPerDayPerProjectPerModel-FreeTier"}]},
+            {"@type": "type.googleapis.com/google.rpc.RetryInfo", "retryDelay": "56493s"},
+        ])]
+        with self.assertLogs("app.retry", level="WARNING"), self.assertRaises(LLMGenerationError):
+            GeminiAnswerer()("p", "s")
+        self.assertEqual(len(self.gemini.requests), 1)
+        self.sleep.assert_not_called()
+
+    def test_flash_lite_answers_are_spaced(self) -> None:
+        answerer = GeminiAnswerer()
+        answerer("p1", "s")
+        answerer("p2", "s")
+        self.assertEqual(len(self.sleep.call_args_list), 1)
+        self.assertGreater(self.sleep.call_args.args[0], 7.0)
+        self.assertEqual(answerer.model_versions, {"fake": 2})
 
     def test_cut_off_answer_is_flagged(self) -> None:
         self.gemini.queue = [text_reply("m defaults", "MAX_TOKENS")]
@@ -188,8 +209,9 @@ class GeminiHttpTests(unittest.TestCase):
         judge = GeminiJudge()
         self.assertEqual(judge.faithfulness("q", "a", "ctx").score, 1.0)
         self.assertEqual(judge.correctness("q", "a", "ref", ["16"]).verdict, "correct")
+        self.assertEqual(judge.model_versions, {"fake": 2})
         for request in self.gemini.requests:
-            self.assertTrue(request["path"].endswith("/models/gemini-3.5-flash:generateContent"))
+            self.assertTrue(request["path"].endswith("/models/gemini-3.6-flash:generateContent"))
             config = request["body"]["generationConfig"]
             self.assertEqual(config["responseMimeType"], "application/json")
             self.assertEqual(config["maxOutputTokens"], 8192)
@@ -235,6 +257,8 @@ class FullRunOverHttpTests(unittest.TestCase):
         run = report["ablation_runs"]["hybrid_rrf_rerank"]
         self.assertEqual(run["rerankers_used"], {"cross-encoder": 5})
         self.assertEqual(report["metadata"]["embeddings"], "gemini-embedding-001")
+        self.assertEqual(set(report["metadata"]["answer_model_versions"]), {"fake"})
+        self.assertEqual(set(report["metadata"]["judge_model_versions"]), {"fake"})
         self.assertEqual(report["metadata"]["search_backend"], "postgres")
         self.assertEqual(sum(run["judged_correctness"].values()), 4)
         self.assertTrue(all(q["judge"]["claims"] for q in run["questions"] if not q["abstained"]))

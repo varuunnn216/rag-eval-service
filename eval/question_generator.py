@@ -328,7 +328,7 @@ def generate_questions_for_document(
     settings = get_settings()
     gen_model = settings.generator_model
     if gen_model == settings.generation_model:
-        gen_model = "gemini-3.5-flash" if settings.generation_model != "gemini-3.5-flash" else "gemini-3.5-flash-lite"
+        gen_model = "gemini-3.6-flash" if settings.generation_model != "gemini-3.6-flash" else "gemini-3.5-flash-lite"
 
     chunks = get_document_chunks(doc_id)
     if not chunks:

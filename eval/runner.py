@@ -429,6 +429,11 @@ def _format_metadata(metadata: Dict[str, Any]) -> List[str]:
         f"| Search backend | {metadata['search_backend']} |",
         f"| Corpus | {metadata['corpus_documents']} documents, {metadata['corpus_chunks']} chunks |",
     ]
+    for key, label in (("answer_model_versions", "Answer model versions returned"),
+                       ("judge_model_versions", "Judge model versions returned")):
+        if metadata.get(key):
+            counts = ", ".join(f"{version} ({n})" for version, n in sorted(metadata[key].items()))
+            lines.append(f"| {label} | {counts} |")
     if "api_calls" in metadata:
         lines.append(f"| Answers | {metadata['api_calls']} API calls, {metadata['cache_hits']} from cache |")
     if "judge_api_calls" in metadata:
@@ -649,9 +654,17 @@ def run_evaluation_suite(
     # Embeddings are re-read here because a fallback may have happened during the run.
     metadata = {**origin, **comparable, "embeddings": embedding_label(), "configs": config_origins}
     if answer_source.name == "gemini":
-        metadata.update(api_calls=answer_source.api_calls, cache_hits=answer_source.cache_hits)
+        metadata.update(
+            api_calls=answer_source.api_calls,
+            cache_hits=answer_source.cache_hits,
+            answer_model_versions=dict(answer_source.model_versions),
+        )
     if judge:
-        metadata.update(judge_api_calls=judge.api_calls, judge_cache_hits=judge.cache_hits)
+        metadata.update(
+            judge_api_calls=judge.api_calls,
+            judge_cache_hits=judge.cache_hits,
+            judge_model_versions=dict(judge.model_versions),
+        )
 
     golden_count = sum(1 for q in dataset if q.get("source", "golden") == "golden")
     synthetic_count = sum(1 for q in dataset if q.get("source") == "synthetic")

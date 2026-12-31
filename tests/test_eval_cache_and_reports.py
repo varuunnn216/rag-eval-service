@@ -196,8 +196,20 @@ class ReportTests(unittest.TestCase):
         )
         report = (self.dir / "latest_eval_report_gemini.md").read_text(encoding="utf-8")
         self.assertNotIn("stand-in", report)
-        self.assertIn("| Judge model | gemini-3.5-flash |", report)
+        self.assertIn("| Judge model | gemini-3.6-flash |", report)
         self.assertNotIn(FAKE_KEY, (self.dir / "latest_eval_report_gemini.json").read_text(encoding="utf-8"))
+
+    def test_report_shows_the_model_versions_google_returned(self) -> None:
+        metadata = {
+            "answerer": "gemini", "date": "d", "commit": "c", "answer_model": "gemini-3.5-flash-lite",
+            "judge_model": "gemini-3.5-flash-lite", "reranker_requested": "cross-encoder", "embeddings": "e",
+            "search_backend": "postgres", "corpus_documents": 1, "corpus_chunks": 2,
+            "answer_model_versions": {"gemini-3.5-flash-lite-001": 3, "not recorded": 1},
+            "judge_model_versions": {"gemini-3.5-flash-lite-001": 4},
+        }
+        text = "\n".join(runner._format_metadata(metadata))
+        self.assertIn("| Answer model versions returned | gemini-3.5-flash-lite-001 (3), not recorded (1) |", text)
+        self.assertIn("| Judge model versions returned | gemini-3.5-flash-lite-001 (4) |", text)
 
     def test_runs_merge_only_under_the_same_settings(self) -> None:
         self._run("sparse_only")

@@ -32,6 +32,9 @@ class RetryTestCase(unittest.TestCase):
         patcher = mock.patch.object(retry.time, "sleep")
         self.sleep = patcher.start()
         self.addCleanup(patcher.stop)
+        spacing = mock.patch.dict(retry._last_request, clear=True)
+        spacing.start()
+        self.addCleanup(spacing.stop)
 
     def waits(self) -> list:
         return [call.args[0] for call in self.sleep.call_args_list]
@@ -59,12 +62,33 @@ class CallWithRetriesTests(RetryTestCase):
             self.assertEqual(call.call_count, 1)
 
     def test_uses_the_delay_gemini_asks_for_within_a_cap(self) -> None:
-        for asked, expected in (("37s", 38.0), ("1.5s", 5.0), ("86400s", 90.0)):
+        for asked, expected in (("37s", 38.0), ("1.5s", 5.0), ("89.5s", 90.0)):
             self.sleep.reset_mock()
             call = mock.Mock(side_effect=[ApiError(429, f"{{'retryDelay': '{asked}'}}"), "ok"])
             with self.subTest(asked=asked), self.assertLogs("app.retry", level="WARNING"):
                 call_with_retries(call, 4)
             self.assertEqual(self.waits(), [expected])
+
+    def test_daily_quota_or_long_wait_stops_at_once(self) -> None:
+        daily = (
+            "429 RESOURCE_EXHAUSTED. {'quotaId': 'GenerateRequestsPerDayPerProjectPerModel-FreeTier', "
+            "'retryDelay': '20s'}"
+        )
+        for message in (daily, "429 {'retryDelay': '56493s'}", "429 {'retryDelay': '91s'}"):
+            call = mock.Mock(side_effect=[ApiError(429, message), "ok"])
+            with self.subTest(message=message), self.assertLogs("app.retry", level="WARNING") as logs:
+                with self.assertRaises(ApiError):
+                    call_with_retries(call, 4)
+            self.assertEqual(call.call_count, 1)
+            self.assertIn("not retrying", logs.output[0])
+        self.sleep.assert_not_called()
+
+    def test_per_minute_quota_is_still_retried(self) -> None:
+        message = "429 {'quotaId': 'GenerateRequestsPerMinutePerProjectPerModel-FreeTier', 'retryDelay': '40s'}"
+        call = mock.Mock(side_effect=[ApiError(429, message), "ok"])
+        with self.assertLogs("app.retry", level="WARNING"):
+            self.assertEqual(call_with_retries(call, 4), "ok")
+        self.assertEqual(self.waits(), [41.0])
 
     def test_status_is_found_through_wrapped_errors(self) -> None:
         try:
@@ -72,6 +96,37 @@ class CallWithRetriesTests(RetryTestCase):
         except LLMGenerationError as exc:
             self.assertEqual(status_code(exc), 503)
         self.assertIsNone(status_code(ValueError("x")))
+
+
+class SpacingTests(RetryTestCase):
+    def test_flash_lite_requests_are_at_least_7_5_seconds_apart(self) -> None:
+        clock = iter([100.0, 101.0, 120.0, 120.5])
+        with mock.patch.object(retry.time, "monotonic", side_effect=lambda: next(clock)):
+            for _ in range(4):
+                retry.wait_for_turn("gemini-3.5-flash-lite")
+        # At 101 the last request went at 100, so wait 6.5. The next went at 107.5, and 120 is late enough.
+        # At 120.5 the last went at 120, so wait 7.
+        self.assertEqual(self.waits(), [6.5, 7.0])
+
+    def test_other_models_are_not_spaced(self) -> None:
+        for _ in range(3):
+            retry.wait_for_turn("gemini-3.6-flash")
+            retry.wait_for_turn("gemini-embedding-001")
+        self.sleep.assert_not_called()
+
+    def test_every_flash_lite_request_waits_its_turn(self) -> None:
+        reply = SimpleNamespace(text="Answer", usage_metadata=None, candidates=[], model_version="v1")
+        client = mock.Mock()
+        client.models.generate_content.side_effect = [ApiError(400), reply, reply]
+        settings = Settings(gemini_api_key=FAKE_KEY)
+        with mock.patch("google.genai.Client", return_value=client), mock.patch.object(
+            generator, "get_settings", return_value=settings
+        ), mock.patch.object(generator, "_THINKING_CONFIG_REJECTED", set()), mock.patch.object(
+            retry, "wait_for_turn"
+        ) as turn, mock.patch.object(generator, "wait_for_turn", turn):
+            self.assertEqual(generator.request_gemini("p", model_override="gemini-3.5-flash-lite").model_version, "v1")
+            generator.request_gemini("p", model_override="gemini-3.5-flash-lite")
+        self.assertEqual(turn.call_count, 3)  # The rejected thinking setting costs one request too.
 
 
 class RetryPlacesTests(RetryTestCase):
