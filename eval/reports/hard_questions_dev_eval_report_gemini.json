@@ -1,0 +1,885 @@
+{
+  "dataset_size": 11,
+  "question_set": "hard_questions_dev",
+  "doc_id": null,
+  "golden_count": 0,
+  "synthetic_count": 0,
+  "metadata": {
+    "date": "2026-12-31T18:44:04+00:00",
+    "commit": "655064ab2331",
+    "answerer": "gemini",
+    "answer_model": "gemini-3.5-flash-lite",
+    "judge_model": "gemini-3.5-flash-lite",
+    "reranker_requested": "cross-encoder",
+    "embeddings": "gemini-embedding-001",
+    "search_backend": "postgres",
+    "corpus_documents": 11,
+    "corpus_chunks": 71,
+    "question_set": "hard_questions_dev",
+    "configs": {
+      "hybrid_rrf_rerank": {
+        "date": "2026-12-31T18:44:04+00:00",
+        "commit": "655064ab2331"
+      }
+    },
+    "reranker_device": "cpu",
+    "api_calls": 16,
+    "cache_hits": 0,
+    "answer_model_versions": {
+      "gemini-3.5-flash-lite": 16
+    },
+    "judge_api_calls": 16,
+    "judge_cache_hits": 0,
+    "judge_model_versions": {
+      "gemini-3.5-flash-lite": 16
+    }
+  },
+  "ablation_runs": {
+    "hybrid_rrf_rerank": {
+      "mode": "hybrid",
+      "use_reranker": true,
+      "total_questions": 11,
+      "answerable_questions": 11,
+      "unanswerable_questions": 0,
+      "answered_questions": 8,
+      "wrong_refusals": 3,
+      "truncated_answers": 0,
+      "rerankers_used": {
+        "cross-encoder": 11
+      },
+      "second_tries": 6,
+      "refusal_sources": {
+        "threshold": 1,
+        "model": 2
+      },
+      "judged_correctness": {
+        "correct": 7,
+        "partial": 1,
+        "wrong": 3
+      },
+      "metrics": {
+        "recall_at_1": 0.5985,
+        "recall_at_3": 0.7803,
+        "recall_at_5": 0.8561,
+        "hit_rate_at_5": 1.0,
+        "mrr_at_5": 1.0,
+        "ndcg_at_5": 0.8513,
+        "answer_accuracy": 0.6364,
+        "faithfulness": 0.7301,
+        "judged_faithfulness": 1.0,
+        "wrong_refusal_rate": 0.2727,
+        "citation_precision": 0.7273,
+        "citation_recall": 0.6136,
+        "abstention_accuracy": 0.0,
+        "avg_latency_ms": 1120.4682,
+        "avg_retrieval_latency_ms": 1120.4682,
+        "p95_latency_ms": 1897.72
+      },
+      "by_category": {
+        "cross_document": {
+          "count": 8,
+          "recall_at_5": 0.8021,
+          "mrr_at_5": 1.0,
+          "answer_accuracy": 0.625,
+          "judged_correctness": {
+            "correct": 5,
+            "wrong": 2,
+            "partial": 1
+          }
+        },
+        "partly_answerable": {
+          "count": 3,
+          "recall_at_5": 1.0,
+          "mrr_at_5": 1.0,
+          "answer_accuracy": 0.6667,
+          "judged_correctness": {
+            "correct": 2,
+            "wrong": 1
+          }
+        }
+      },
+      "by_type": {
+        "cross_document": {
+          "count": 8,
+          "recall_at_5": 0.8021,
+          "mrr_at_5": 1.0,
+          "answer_accuracy": 0.625,
+          "judged_correctness": {
+            "correct": 5,
+            "wrong": 2,
+            "partial": 1
+          }
+        },
+        "partly_answerable": {
+          "count": 3,
+          "recall_at_5": 1.0,
+          "mrr_at_5": 1.0,
+          "answer_accuracy": 0.6667,
+          "judged_correctness": {
+            "correct": 2,
+            "wrong": 1
+          }
+        }
+      },
+      "questions": [
+        {
+          "id": "hq01",
+          "category": "cross_document",
+          "type": "cross_document",
+          "source": "file",
+          "question": "Our hybrid search fuses dense scores from pgvector with lexical ts_rank_cd scores. Which pgvector distance operator and operator class produce those dense scores, and how is the similarity worked out from the distance?",
+          "expected_chunk_ids": [
+            "doc_hybrid_search::chunk_002",
+            "doc_pgvector_indexing::chunk_001"
+          ],
+          "expected_answer": "The dense scores are cosine similarities, so they come from the `<=>` cosine distance operator with the `vector_cosine_ops` operator class. Similarity is computed as `1 - (embedding <=> query_vector)`.",
+          "key_facts": [
+            "<=>",
+            "vector_cosine_ops",
+            "1 - (embedding <=> query_vector)"
+          ],
+          "retrieved_chunk_ids": [
+            "doc_hybrid_search::chunk_002",
+            "doc_hybrid_search::chunk_001",
+            "doc_pgvector_indexing::chunk_001",
+            "doc_hybrid_search::chunk_000",
+            "doc_pgvector_indexing::chunk_000"
+          ],
+          "sent_chunk_ids": [
+            "doc_hybrid_search::chunk_002",
+            "doc_hybrid_search::chunk_001",
+            "doc_pgvector_indexing::chunk_001"
+          ],
+          "expected_chunks_sent": true,
+          "cited_chunk_ids": [
+            "doc_pgvector_indexing::chunk_001"
+          ],
+          "abstained": false,
+          "should_abstain": false,
+          "wrong_refusal": false,
+          "answer_truncated": false,
+          "answer_attempts": 1,
+          "refusal_source": null,
+          "reranker_used": "cross-encoder",
+          "recall_at_1": 0.5,
+          "recall_at_3": 1.0,
+          "recall_at_5": 1.0,
+          "mrr_at_5": 1.0,
+          "ndcg_at_5": 0.919721,
+          "answer_accuracy": 1.0,
+          "faithfulness": 0.923077,
+          "judge": {
+            "faithfulness": 1.0,
+            "claims": [
+              {
+                "claim": "Cosine distance uses the <=> operator along with the vector_cosine_ops operator class.",
+                "supported": true,
+                "evidence": "Cosine distance uses the `<=>` operator with the `vector_cosine_ops` operator class."
+              },
+              {
+                "claim": "Cosine similarity is computed as 1 - (embedding <=> query_vector).",
+                "supported": true,
+                "evidence": "Cosine similarity is computed as `1 - (embedding <=> query_vector)`."
+              }
+            ],
+            "correctness": "correct",
+            "correctness_reason": "The answer correctly identifies the cosine distance operator (<=>), the operator class (vector_cosine_ops), and the formula for calculating similarity (1 - (embedding <=> query_vector)), matching all key facts."
+          },
+          "citation_precision": 1.0,
+          "citation_recall": 0.5,
+          "latency_ms": 1032.82,
+          "retrieval_latency_ms": 1032.82,
+          "answer": "Cosine distance uses the `<=>` operator along with the `vector_cosine_ops` operator class [3]. Cosine similarity is computed as `1 - (embedding <=> query_vector)` [3]."
+        },
+        {
+          "id": "hq03",
+          "category": "cross_document",
+          "type": "cross_document",
+          "source": "file",
+          "question": "At most how many chunks does the cross-encoder pass on to the generator, and if each one were as long as the ingestion pipeline allows, roughly how many chunk tokens would that be?",
+          "expected_chunk_ids": [
+            "doc_hybrid_search::chunk_003",
+            "doc_rag_evaluation::chunk_001"
+          ],
+          "expected_answer": "The cross-encoder keeps the final `top_k = 5` chunks. With `chunk_size_tokens = 350` per chunk, that is at most about 5 x 350 = 1,750 tokens of chunk text.",
+          "key_facts": [
+            "5",
+            "1750"
+          ],
+          "retrieved_chunk_ids": [
+            "doc_hybrid_search::chunk_003",
+            "doc_rag_evaluation::chunk_001",
+            "doc_fastapi_service::chunk_003",
+            "doc_rag_evaluation::chunk_003",
+            "doc_rag_evaluation::chunk_002"
+          ],
+          "sent_chunk_ids": [
+            "doc_hybrid_search::chunk_003",
+            "doc_rag_evaluation::chunk_001",
+            "doc_fastapi_service::chunk_003",
+            "doc_rag_evaluation::chunk_003",
+            "doc_rag_evaluation::chunk_002"
+          ],
+          "expected_chunks_sent": true,
+          "cited_chunk_ids": [
+            "doc_hybrid_search::chunk_003",
+            "doc_rag_evaluation::chunk_001"
+          ],
+          "abstained": false,
+          "should_abstain": false,
+          "wrong_refusal": false,
+          "answer_truncated": false,
+          "answer_attempts": 2,
+          "refusal_source": null,
+          "reranker_used": "cross-encoder",
+          "recall_at_1": 0.5,
+          "recall_at_3": 1.0,
+          "recall_at_5": 1.0,
+          "mrr_at_5": 1.0,
+          "ndcg_at_5": 1.0,
+          "answer_accuracy": 0.5,
+          "faithfulness": 0.771429,
+          "judge": {
+            "faithfulness": 1.0,
+            "claims": [
+              {
+                "claim": "The cross-encoder compresses the candidates down to the final top_k = 5 context chunks sent to the generator.",
+                "supported": true,
+                "evidence": "compressing the 20 candidates down to the final top_k = 5 context chunks sent to the generator"
+              },
+              {
+                "claim": "The ingestion pipeline enforces a token budget of chunk_size_tokens = 350 per chunk.",
+                "supported": true,
+                "evidence": "enforces a token budget of chunk_size_tokens = 350"
+              },
+              {
+                "claim": "At the maximum allowed size, each chunk would be 350 tokens.",
+                "supported": true,
+                "evidence": "enforces a token budget of chunk_size_tokens = 350"
+              },
+              {
+                "claim": "This makes the total roughly 1,750 tokens across the 5 chunks.",
+                "supported": true,
+                "evidence": "top_k = 5 context chunks... chunk_size_tokens = 350"
+              }
+            ],
+            "correctness": "correct",
+            "correctness_reason": "The answer correctly identifies that at most 5 chunks are passed to the generator and calculates the total token count as roughly 1,750 tokens (5 chunks of 350 tokens each), matching the reference answer and key facts."
+          },
+          "citation_precision": 1.0,
+          "citation_recall": 1.0,
+          "latency_ms": 929.64,
+          "retrieval_latency_ms": 929.64,
+          "answer": "The cross-encoder compresses the candidates down to the final `top_k = 5` context chunks sent to the generator [1]. The ingestion pipeline enforces a token budget of `chunk_size_tokens = 350` per chunk [2]. Therefore, at the maximum allowed size, each chunk would be 350 tokens [2], making the total roughly 1,750 tokens across the 5 chunks [1, 2]."
+        },
+        {
+          "id": "hq05",
+          "category": "cross_document",
+          "type": "cross_document",
+          "source": "file",
+          "question": "What happens to a document's existing chunks when it is re-ingested through POST /api/v1/ingest, and how are the replacement chunks split?",
+          "expected_chunk_ids": [
+            "doc_fastapi_service::chunk_003",
+            "doc_rag_evaluation::chunk_001"
+          ],
+          "expected_answer": "Re-ingestion runs in one atomic PostgreSQL transaction: it upserts the document (`INSERT ... ON CONFLICT (id) DO UPDATE`), deletes outdated chunks for that document and inserts freshly chunked and embedded rows. The new chunks are split along Markdown heading boundaries with `chunk_size_tokens = 350` and a 50-token overlap.",
+          "key_facts": [
+            "deletes outdated chunks",
+            "heading boundaries",
+            "350",
+            "50"
+          ],
+          "retrieved_chunk_ids": [
+            "doc_fastapi_service::chunk_003",
+            "doc_rag_evaluation::chunk_001",
+            "doc_hybrid_search::chunk_003",
+            "doc_postgres_mvcc::chunk_001",
+            "doc_fastapi_service::chunk_002"
+          ],
+          "sent_chunk_ids": [
+            "doc_fastapi_service::chunk_003",
+            "doc_rag_evaluation::chunk_001",
+            "doc_hybrid_search::chunk_003",
+            "doc_postgres_mvcc::chunk_001",
+            "doc_fastapi_service::chunk_002"
+          ],
+          "expected_chunks_sent": true,
+          "cited_chunk_ids": [
+            "doc_fastapi_service::chunk_003",
+            "doc_rag_evaluation::chunk_001"
+          ],
+          "abstained": false,
+          "should_abstain": false,
+          "wrong_refusal": false,
+          "answer_truncated": false,
+          "answer_attempts": 2,
+          "refusal_source": null,
+          "reranker_used": "cross-encoder",
+          "recall_at_1": 0.5,
+          "recall_at_3": 1.0,
+          "recall_at_5": 1.0,
+          "mrr_at_5": 1.0,
+          "ndcg_at_5": 1.0,
+          "answer_accuracy": 1.0,
+          "faithfulness": 0.972973,
+          "judge": {
+            "faithfulness": 1.0,
+            "claims": [
+              {
+                "claim": "When a document is re-ingested through POST /api/v1/ingest, outdated chunks for that document_id are deleted.",
+                "supported": true,
+                "evidence": "re-ingesting a document executes within a single atomic PostgreSQL transaction: it performs an INSERT ... ON CONFLICT (id) DO UPDATE on the documents table, deletes outdated chunks for that document_id, and inserts the freshly chunked and embedded rows."
+              },
+              {
+                "claim": "Freshly chunked and embedded rows are inserted within a single atomic PostgreSQL transaction.",
+                "supported": true,
+                "evidence": "re-ingesting a document executes within a single atomic PostgreSQL transaction: it performs an INSERT ... ON CONFLICT (id) DO UPDATE on the documents table, deletes outdated chunks for that document_id, and inserts the freshly chunked and embedded rows."
+              },
+              {
+                "claim": "The ingestion pipeline splits technical documents along Markdown heading boundaries (#, ##, ###).",
+                "supported": true,
+                "evidence": "Our ingestion pipeline splits technical documents along Markdown heading boundaries (#, ##, ###)"
+              },
+              {
+                "claim": "The ingestion pipeline enforces a token budget of chunk_size_tokens = 350 with a chunk_overlap_tokens = 50 sliding window.",
+                "supported": true,
+                "evidence": "enforces a token budget of chunk_size_tokens = 350 with chunk_overlap_tokens = 50... Retaining a 50-token sliding window overlap"
+              }
+            ],
+            "correctness": "correct",
+            "correctness_reason": "The answer correctly identifies that existing chunks are deleted and replaced with newly chunked rows, and specifies how they are split using Markdown heading boundaries with a size of 350 tokens and 50-token overlap, matching all key facts."
+          },
+          "citation_precision": 1.0,
+          "citation_recall": 1.0,
+          "latency_ms": 779.81,
+          "retrieval_latency_ms": 779.81,
+          "answer": "When a document is re-ingested through `POST /api/v1/ingest`, the outdated chunks for that `document_id` are deleted, and freshly chunked and embedded rows are inserted within a single atomic PostgreSQL transaction [1]. The ingestion pipeline splits technical documents along Markdown heading boundaries (`#`, `##`, `###`) enforcing a token budget of `chunk_size_tokens = 350` with a `chunk_overlap_tokens = 50` sliding window [2]."
+        },
+        {
+          "id": "hq07",
+          "category": "cross_document",
+          "type": "cross_document",
+          "source": "file",
+          "question": "While a document is being re-ingested, can a search running at the same time still see its old chunks?",
+          "expected_chunk_ids": [
+            "doc_fastapi_service::chunk_003",
+            "doc_postgres_mvcc::chunk_000",
+            "doc_postgres_mvcc::chunk_001"
+          ],
+          "expected_answer": "Yes. Re-ingestion deletes the old chunks and inserts the new ones inside a single atomic transaction, and PostgreSQL's MVCC means readers never block writers. Under the default Read Committed level, each statement of the search sees a snapshot of data committed before it began, so it sees the old chunks until the re-ingestion commits.",
+          "key_facts": [
+            "single atomic",
+            "snapshot of data committed before"
+          ],
+          "retrieved_chunk_ids": [
+            "doc_fastapi_service::chunk_003",
+            "doc_hybrid_search::chunk_003",
+            "doc_rag_evaluation::chunk_001",
+            "doc_postgres_mvcc::chunk_001",
+            "doc_hybrid_search::chunk_001"
+          ],
+          "sent_chunk_ids": [],
+          "expected_chunks_sent": false,
+          "cited_chunk_ids": [],
+          "abstained": true,
+          "should_abstain": false,
+          "wrong_refusal": true,
+          "answer_truncated": false,
+          "answer_attempts": 0,
+          "refusal_source": "threshold",
+          "reranker_used": "cross-encoder",
+          "recall_at_1": 0.333333,
+          "recall_at_3": 0.333333,
+          "recall_at_5": 0.666667,
+          "mrr_at_5": 1.0,
+          "ndcg_at_5": 0.671386,
+          "answer_accuracy": 0.0,
+          "faithfulness": null,
+          "judge": {
+            "faithfulness": null,
+            "claims": [],
+            "correctness": "wrong",
+            "correctness_reason": "Refused an answerable question."
+          },
+          "citation_precision": 0.0,
+          "citation_recall": 0.0,
+          "latency_ms": 832.12,
+          "retrieval_latency_ms": 832.12,
+          "answer": "I don't have enough information in the provided documents."
+        },
+        {
+          "id": "hq09",
+          "category": "cross_document",
+          "type": "cross_document",
+          "source": "file",
+          "question": "Which index type backs the lexical half of our hybrid search, and which pgvector index type for the dense half can be built without a training step?",
+          "expected_chunk_ids": [
+            "doc_hybrid_search::chunk_001",
+            "doc_pgvector_indexing::chunk_002"
+          ],
+          "expected_answer": "The lexical `tsvector` column is indexed with a GIN (Generalized Inverted Index). For the dense vectors, an HNSW index builds its proximity graph without requiring a training step.",
+          "key_facts": [
+            "GIN",
+            "HNSW"
+          ],
+          "retrieved_chunk_ids": [
+            "doc_hybrid_search::chunk_001",
+            "doc_pgvector_indexing::chunk_004",
+            "doc_hybrid_search::chunk_002",
+            "doc_hybrid_search::chunk_000",
+            "doc_pgvector_indexing::chunk_002"
+          ],
+          "sent_chunk_ids": [
+            "doc_hybrid_search::chunk_001",
+            "doc_pgvector_indexing::chunk_004",
+            "doc_hybrid_search::chunk_002",
+            "doc_hybrid_search::chunk_000",
+            "doc_pgvector_indexing::chunk_002"
+          ],
+          "expected_chunks_sent": true,
+          "cited_chunk_ids": [
+            "doc_hybrid_search::chunk_001",
+            "doc_pgvector_indexing::chunk_002"
+          ],
+          "abstained": false,
+          "should_abstain": false,
+          "wrong_refusal": false,
+          "answer_truncated": false,
+          "answer_attempts": 2,
+          "refusal_source": null,
+          "reranker_used": "cross-encoder",
+          "recall_at_1": 0.5,
+          "recall_at_3": 0.5,
+          "recall_at_5": 1.0,
+          "mrr_at_5": 1.0,
+          "ndcg_at_5": 0.850345,
+          "answer_accuracy": 1.0,
+          "faithfulness": 0.846154,
+          "judge": {
+            "faithfulness": 1.0,
+            "claims": [
+              {
+                "claim": "The lexical half of the hybrid search is backed by a Generalized Inverted Index (GIN).",
+                "supported": true,
+                "evidence": "The tsvector column is indexed with a Generalized Inverted Index (GIN)."
+              },
+              {
+                "claim": "The dense half uses the Hierarchical Navigable Small World (HNSW) index type.",
+                "supported": true,
+                "evidence": "Hierarchical Navigable Small World (HNSW) indexes construct a multi-layer proximity graph"
+              },
+              {
+                "claim": "The HNSW index type can be built without requiring a training step prior to insertion.",
+                "supported": true,
+                "evidence": "Hierarchical Navigable Small World (HNSW) indexes construct a multi-layer proximity graph that provides logarithmic search complexity and high recall without requiring a training step prior to insertion."
+              }
+            ],
+            "correctness": "correct",
+            "correctness_reason": "The answer correctly identifies both the GIN index for the lexical half and the HNSW index for the dense half, matching all key facts."
+          },
+          "citation_precision": 1.0,
+          "citation_recall": 1.0,
+          "latency_ms": 1897.72,
+          "retrieval_latency_ms": 1897.72,
+          "answer": "The lexical half of the hybrid search is backed by a Generalized Inverted Index (`GIN`) [1]. The dense half uses the Hierarchical Navigable Small World (`HNSW`) index type, which can be built without requiring a training step prior to insertion [5]."
+        },
+        {
+          "id": "hq11",
+          "category": "cross_document",
+          "type": "cross_document",
+          "source": "file",
+          "question": "During exam week I'm studying at Harborview's Main Library on a Tuesday night and leave at 2 AM. Will the library still be open, and what MCTA service can I take home at that hour?",
+          "expected_chunk_ids": [
+            "doc_10_harborview_library::chunk_001",
+            "doc_14_meridian_transit::chunk_005",
+            "doc_14_meridian_transit::chunk_007",
+            "doc_14_meridian_transit::chunk_008"
+          ],
+          "expected_answer": "Yes: during exam weeks the Main Library is open 24 hours Monday to Friday. At 2 AM no Metro line is running (the last trains are 12:30 AM on the Red Line and 1:00 AM on the Blue Line), but the Night Owl buses N1, N2 and N3 run from 12:30 AM to 4:30 AM every 30 minutes.",
+          "key_facts": [
+            "24 hours",
+            "Night Owl"
+          ],
+          "retrieved_chunk_ids": [
+            "doc_10_harborview_library::chunk_001",
+            "doc_10_harborview_library::chunk_005",
+            "doc_10_harborview_library::chunk_007",
+            "doc_10_harborview_library::chunk_000",
+            "doc_10_harborview_library::chunk_004"
+          ],
+          "sent_chunk_ids": [
+            "doc_10_harborview_library::chunk_001"
+          ],
+          "expected_chunks_sent": false,
+          "cited_chunk_ids": [
+            "doc_10_harborview_library::chunk_001"
+          ],
+          "abstained": false,
+          "should_abstain": false,
+          "wrong_refusal": false,
+          "answer_truncated": false,
+          "answer_attempts": 1,
+          "refusal_source": null,
+          "reranker_used": "cross-encoder",
+          "recall_at_1": 0.25,
+          "recall_at_3": 0.25,
+          "recall_at_5": 0.25,
+          "mrr_at_5": 1.0,
+          "ndcg_at_5": 0.39038,
+          "answer_accuracy": 0.5,
+          "faithfulness": 0.409091,
+          "judge": {
+            "faithfulness": 1.0,
+            "claims": [
+              {
+                "claim": "The Main Library is open 24 hours from Monday to Friday during exam weeks.",
+                "supported": true,
+                "evidence": "During exam weeks... the Main Library is open 24 hours from Monday to Friday"
+              },
+              {
+                "claim": "The provided documents do not contain any information about an MCTA service to take home.",
+                "supported": true,
+                "evidence": "the context contains no mention of MCTA service"
+              }
+            ],
+            "correctness": "partial",
+            "correctness_reason": "The answer correctly identifies that the library is open 24 hours during exam weeks, but fails to mention the Night Owl MCTA service as requested."
+          },
+          "citation_precision": 1.0,
+          "citation_recall": 0.25,
+          "latency_ms": 984.58,
+          "retrieval_latency_ms": 984.58,
+          "answer": "Yes, the Main Library is open 24 hours from Monday to Friday during exam weeks [1]. However, the provided documents do not contain any information about an MCTA service to take home [1]."
+        },
+        {
+          "id": "hq13",
+          "category": "cross_document",
+          "type": "cross_document",
+          "source": "file",
+          "question": "I left a Harborview library book on a Metro train. Where will it end up, what does it cost to get it back, and what happens if it is still missing more than 30 days after it was due?",
+          "expected_chunk_ids": [
+            "doc_14_meridian_transit::chunk_013",
+            "doc_10_harborview_library::chunk_003"
+          ],
+          "expected_answer": "Items found on the Metro go to the Lost Property Office at Central Terminal (Level B1) the same day and are kept for 30 days; the retrieval fee is 5 USD per item. A library book more than 30 days overdue is marked as lost, and the borrower pays the replacement cost plus a 15 USD processing fee.",
+          "key_facts": [
+            "Central Terminal",
+            "5 USD",
+            "replacement cost",
+            "15 USD"
+          ],
+          "retrieved_chunk_ids": [
+            "doc_10_harborview_library::chunk_003",
+            "doc_10_harborview_library::chunk_004",
+            "doc_10_harborview_library::chunk_006",
+            "doc_10_harborview_library::chunk_000",
+            "doc_10_harborview_library::chunk_005"
+          ],
+          "sent_chunk_ids": [
+            "doc_10_harborview_library::chunk_003",
+            "doc_10_harborview_library::chunk_004",
+            "doc_10_harborview_library::chunk_006",
+            "doc_10_harborview_library::chunk_000",
+            "doc_10_harborview_library::chunk_005"
+          ],
+          "expected_chunks_sent": false,
+          "cited_chunk_ids": [],
+          "abstained": true,
+          "should_abstain": false,
+          "wrong_refusal": true,
+          "answer_truncated": false,
+          "answer_attempts": 2,
+          "refusal_source": "model",
+          "reranker_used": "cross-encoder",
+          "recall_at_1": 0.5,
+          "recall_at_3": 0.5,
+          "recall_at_5": 0.5,
+          "mrr_at_5": 1.0,
+          "ndcg_at_5": 0.613147,
+          "answer_accuracy": 0.0,
+          "faithfulness": null,
+          "judge": {
+            "faithfulness": null,
+            "claims": [],
+            "correctness": "wrong",
+            "correctness_reason": "Refused an answerable question."
+          },
+          "citation_precision": 0.0,
+          "citation_recall": 0.0,
+          "latency_ms": 850.53,
+          "retrieval_latency_ms": 850.53,
+          "answer": "I don't have enough information in the provided documents."
+        },
+        {
+          "id": "hq15",
+          "category": "cross_document",
+          "type": "cross_document",
+          "source": "file",
+          "question": "On a Saturday, can I pick up a lost item at MCTA's Lost Property Office and then return books at the Science Library?",
+          "expected_chunk_ids": [
+            "doc_14_meridian_transit::chunk_013",
+            "doc_10_harborview_library::chunk_001"
+          ],
+          "expected_answer": "You can collect the item: the Lost Property Office at Central Terminal is open on Saturday from 9:00 AM to 1:00 PM. The Science Library is closed on Saturday, though the Main Library is open from 10:00 AM to 4:00 PM.",
+          "key_facts": [
+            "9:00 AM to 1:00 PM",
+            "closed on Saturday"
+          ],
+          "retrieved_chunk_ids": [
+            "doc_14_meridian_transit::chunk_013",
+            "doc_14_meridian_transit::chunk_016",
+            "doc_10_harborview_library::chunk_001",
+            "doc_10_harborview_library::chunk_004",
+            "doc_14_meridian_transit::chunk_014"
+          ],
+          "sent_chunk_ids": [
+            "doc_14_meridian_transit::chunk_013",
+            "doc_14_meridian_transit::chunk_016",
+            "doc_10_harborview_library::chunk_001",
+            "doc_10_harborview_library::chunk_004",
+            "doc_14_meridian_transit::chunk_014"
+          ],
+          "expected_chunks_sent": true,
+          "cited_chunk_ids": [
+            "doc_14_meridian_transit::chunk_013",
+            "doc_10_harborview_library::chunk_001"
+          ],
+          "abstained": false,
+          "should_abstain": false,
+          "wrong_refusal": false,
+          "answer_truncated": false,
+          "answer_attempts": 2,
+          "refusal_source": null,
+          "reranker_used": "cross-encoder",
+          "recall_at_1": 0.5,
+          "recall_at_3": 1.0,
+          "recall_at_5": 1.0,
+          "mrr_at_5": 1.0,
+          "ndcg_at_5": 0.919721,
+          "answer_accuracy": 1.0,
+          "faithfulness": 0.608696,
+          "judge": {
+            "faithfulness": 1.0,
+            "claims": [
+              {
+                "claim": "You can pick up a lost item on a Saturday.",
+                "supported": true,
+                "evidence": "It is open Monday to Friday from 8:00 AM to 6:00 PM and Saturday from 9:00 AM to 1:00 PM."
+              },
+              {
+                "claim": "The Lost Property Office is open on Saturday from 9:00 AM to 1:00 PM.",
+                "supported": true,
+                "evidence": "Saturday from 9:00 AM to 1:00 PM."
+              },
+              {
+                "claim": "You cannot return books at the Science Library on Saturday.",
+                "supported": true,
+                "evidence": "Science Library: ... It is closed on Saturday and Sunday."
+              },
+              {
+                "claim": "The Science Library is closed on Saturdays.",
+                "supported": true,
+                "evidence": "It is closed on Saturday and Sunday."
+              }
+            ],
+            "correctness": "correct",
+            "correctness_reason": "The answer correctly addresses both parts of the question, noting that the Lost Property Office is open on Saturday while the Science Library is closed."
+          },
+          "citation_precision": 1.0,
+          "citation_recall": 1.0,
+          "latency_ms": 1826.99,
+          "retrieval_latency_ms": 1826.99,
+          "answer": "Yes, you can pick up a lost item on a Saturday because the Lost Property Office is open on Saturday from 9:00 AM to 1:00 PM [1]. However, you cannot return books at the Science Library on Saturday because it is closed on Saturdays [3]."
+        },
+        {
+          "id": "hq17",
+          "category": "partly_answerable",
+          "type": "partly_answerable",
+          "source": "file",
+          "question": "What is the default value of hnsw.ef_search, and what is hnsw.iterative_scan set to by default?",
+          "expected_chunk_ids": [
+            "doc_pgvector_indexing::chunk_003"
+          ],
+          "expected_answer": "`hnsw.ef_search` defaults to 40. The documents say `hnsw.iterative_scan` can be set to `relaxed_order` or `strict_order`, but they don't say what its default is.",
+          "key_facts": [
+            "40"
+          ],
+          "retrieved_chunk_ids": [
+            "doc_pgvector_indexing::chunk_003",
+            "doc_pgvector_indexing::chunk_002",
+            "doc_pgvector_indexing::chunk_004",
+            "doc_hybrid_search::chunk_002",
+            "doc_hybrid_search::chunk_003"
+          ],
+          "sent_chunk_ids": [
+            "doc_pgvector_indexing::chunk_003",
+            "doc_pgvector_indexing::chunk_002"
+          ],
+          "expected_chunks_sent": true,
+          "cited_chunk_ids": [
+            "doc_pgvector_indexing::chunk_003"
+          ],
+          "abstained": false,
+          "should_abstain": false,
+          "wrong_refusal": false,
+          "answer_truncated": false,
+          "answer_attempts": 1,
+          "refusal_source": null,
+          "reranker_used": "cross-encoder",
+          "recall_at_1": 1.0,
+          "recall_at_3": 1.0,
+          "recall_at_5": 1.0,
+          "mrr_at_5": 1.0,
+          "ndcg_at_5": 1.0,
+          "answer_accuracy": 1.0,
+          "faithfulness": 0.666667,
+          "judge": {
+            "faithfulness": 1.0,
+            "claims": [
+              {
+                "claim": "The default value of hnsw.ef_search is 40.",
+                "supported": true,
+                "evidence": "The default value of `hnsw.ef_search` is `40`."
+              },
+              {
+                "claim": "The provided documents do not state what hnsw.iterative_scan is set to by default.",
+                "supported": true,
+                "evidence": "The context mentions setting `hnsw.iterative_scan` to `relaxed_order` or `strict_order`, but does not state a default value."
+              }
+            ],
+            "correctness": "correct",
+            "correctness_reason": "The answer correctly provides the covered default value for hnsw.ef_search and explicitly states that the default value for hnsw.iterative_scan is not mentioned in the documents."
+          },
+          "citation_precision": 1.0,
+          "citation_recall": 1.0,
+          "latency_ms": 916.23,
+          "retrieval_latency_ms": 916.23,
+          "answer": "The default value of `hnsw.ef_search` is `40` [1]. The provided documents do not state what `hnsw.iterative_scan` is set to by default."
+        },
+        {
+          "id": "hq19",
+          "category": "partly_answerable",
+          "type": "partly_answerable",
+          "source": "file",
+          "question": "How long can an undergraduate borrow a book from the Harborview library, and how many times can a course reserve item be renewed?",
+          "expected_chunk_ids": [
+            "doc_10_harborview_library::chunk_002"
+          ],
+          "expected_answer": "Undergraduates can borrow books for 21 days (14 days before Fall 2026), with 2 renewals. Course reserve items are loaned for 2 hours at a time and can only be used inside the library; the guide doesn't say whether or how often they can be renewed.",
+          "key_facts": [
+            "21 days"
+          ],
+          "retrieved_chunk_ids": [
+            "doc_10_harborview_library::chunk_002",
+            "doc_10_harborview_library::chunk_004",
+            "doc_10_harborview_library::chunk_003",
+            "doc_10_harborview_library::chunk_005",
+            "doc_10_harborview_library::chunk_001"
+          ],
+          "sent_chunk_ids": [
+            "doc_10_harborview_library::chunk_002",
+            "doc_10_harborview_library::chunk_004",
+            "doc_10_harborview_library::chunk_003"
+          ],
+          "expected_chunks_sent": true,
+          "cited_chunk_ids": [
+            "doc_10_harborview_library::chunk_002"
+          ],
+          "abstained": false,
+          "should_abstain": false,
+          "wrong_refusal": false,
+          "answer_truncated": false,
+          "answer_attempts": 1,
+          "refusal_source": null,
+          "reranker_used": "cross-encoder",
+          "recall_at_1": 1.0,
+          "recall_at_3": 1.0,
+          "recall_at_5": 1.0,
+          "mrr_at_5": 1.0,
+          "ndcg_at_5": 1.0,
+          "answer_accuracy": 1.0,
+          "faithfulness": 0.642857,
+          "judge": {
+            "faithfulness": 1.0,
+            "claims": [
+              {
+                "claim": "An undergraduate can borrow a book for 21 days.",
+                "supported": true,
+                "evidence": "Borrower: Undergraduate. Books allowed: 15. Loan period: 21 days."
+              },
+              {
+                "claim": "The provided context does not state how many times a course reserve item can be renewed.",
+                "supported": true,
+                "evidence": "The context mentions course reserve items can only be used inside the library and are loaned for 2 hours at a time, but does not mention renewal limits for them."
+              }
+            ],
+            "correctness": "correct",
+            "correctness_reason": "The answer correctly states the borrowing duration for undergraduates, notes that the missing part is not in the documents, and is consistent with the reference answer."
+          },
+          "citation_precision": 1.0,
+          "citation_recall": 1.0,
+          "latency_ms": 1063.81,
+          "retrieval_latency_ms": 1063.81,
+          "answer": "An undergraduate can borrow a book for 21 days [1]. The provided context does not state how many times a course reserve item can be renewed [1]."
+        },
+        {
+          "id": "hq21",
+          "category": "partly_answerable",
+          "type": "partly_answerable",
+          "source": "file",
+          "question": "What battery do Nimbus Volt e-bikes use, and how long does it take to recharge one fully?",
+          "expected_chunk_ids": [
+            "doc_09_nimbus_bikeshare::chunk_002"
+          ],
+          "expected_answer": "They use removable 48V 14.4Ah lithium iron phosphate (LFP) packs housed in the downtube, which field vans swap when the charge drops below 18%. The guide doesn't give a recharge time.",
+          "key_facts": [
+            "48V",
+            "14.4Ah",
+            "LFP"
+          ],
+          "retrieved_chunk_ids": [
+            "doc_09_nimbus_bikeshare::chunk_002",
+            "doc_09_nimbus_bikeshare::chunk_003",
+            "doc_09_nimbus_bikeshare::chunk_000",
+            "doc_09_nimbus_bikeshare::chunk_001",
+            "doc_14_meridian_transit::chunk_009"
+          ],
+          "sent_chunk_ids": [
+            "doc_09_nimbus_bikeshare::chunk_002",
+            "doc_09_nimbus_bikeshare::chunk_003",
+            "doc_09_nimbus_bikeshare::chunk_000",
+            "doc_09_nimbus_bikeshare::chunk_001",
+            "doc_14_meridian_transit::chunk_009"
+          ],
+          "expected_chunks_sent": true,
+          "cited_chunk_ids": [],
+          "abstained": true,
+          "should_abstain": false,
+          "wrong_refusal": true,
+          "answer_truncated": false,
+          "answer_attempts": 2,
+          "refusal_source": "model",
+          "reranker_used": "cross-encoder",
+          "recall_at_1": 1.0,
+          "recall_at_3": 1.0,
+          "recall_at_5": 1.0,
+          "mrr_at_5": 1.0,
+          "ndcg_at_5": 1.0,
+          "answer_accuracy": 0.0,
+          "faithfulness": null,
+          "judge": {
+            "faithfulness": null,
+            "claims": [],
+            "correctness": "wrong",
+            "correctness_reason": "Refused an answerable question."
+          },
+          "citation_precision": 0.0,
+          "citation_recall": 0.0,
+          "latency_ms": 1210.9,
+          "retrieval_latency_ms": 1210.9,
+          "answer": "I don't have enough information in the provided documents."
+        }
+      ]
+    }
+  }
+}

@@ -1,0 +1,47 @@
+{
+  "model": "gemini-3.5-flash-lite",
+  "api_calls": 4,
+  "summary": {
+    "matches": 4,
+    "cases": 4,
+    "passed": true
+  },
+  "results": [
+    {
+      "kind": "partly_answerable",
+      "id": "hq17",
+      "answer": "hnsw.ef_search defaults to 40. The documents don't say what hnsw.iterative_scan defaults to.",
+      "expected": "correct",
+      "got": "correct",
+      "reason": "The answer correctly states the default value for hnsw.ef_search and correctly notes that the documents do not provide the default value for hnsw.iterative_scan, matching the reference answer.",
+      "match": true
+    },
+    {
+      "kind": "partly_answerable",
+      "id": "hq21",
+      "answer": "Nimbus Volt e-bikes use removable 48V 14.4Ah lithium iron phosphate (LFP) battery packs.",
+      "expected": "partial",
+      "got": "partial",
+      "reason": "The answer provides the correct battery details covered in the text, but fails to mention that the recharge time is missing from the documents.",
+      "match": true
+    },
+    {
+      "kind": "partly_answerable",
+      "id": "hq21",
+      "answer": "I don't have enough information in the provided documents.",
+      "expected": "wrong",
+      "got": "wrong",
+      "reason": "The answer completely refuses to answer the question, failing to provide the covered battery specifications.",
+      "match": true
+    },
+    {
+      "kind": "partly_answerable",
+      "id": "hq19",
+      "answer": "Undergraduates can borrow books for 21 days, and course reserve items can be renewed twice.",
+      "expected": "wrong",
+      "got": "wrong",
+      "reason": "The answer gets the borrowing period right, but incorrectly states that course reserve items can be renewed twice, whereas the documents do not mention their renewal policy.",
+      "match": true
+    }
+  ]
+}

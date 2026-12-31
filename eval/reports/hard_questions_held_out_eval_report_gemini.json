@@ -1,0 +1,798 @@
+{
+  "dataset_size": 11,
+  "question_set": "hard_questions_held_out",
+  "doc_id": null,
+  "golden_count": 0,
+  "synthetic_count": 0,
+  "metadata": {
+    "date": "2026-12-31T18:48:18+00:00",
+    "commit": "655064ab2331",
+    "answerer": "gemini",
+    "answer_model": "gemini-3.5-flash-lite",
+    "judge_model": "gemini-3.5-flash-lite",
+    "reranker_requested": "cross-encoder",
+    "embeddings": "gemini-embedding-001",
+    "search_backend": "postgres",
+    "corpus_documents": 11,
+    "corpus_chunks": 71,
+    "question_set": "hard_questions_held_out",
+    "configs": {
+      "hybrid_rrf_rerank": {
+        "date": "2026-12-31T18:48:18+00:00",
+        "commit": "655064ab2331"
+      }
+    },
+    "reranker_device": "cpu",
+    "api_calls": 19,
+    "cache_hits": 0,
+    "answer_model_versions": {
+      "gemini-3.5-flash-lite": 19
+    },
+    "judge_api_calls": 8,
+    "judge_cache_hits": 0,
+    "judge_model_versions": {
+      "gemini-3.5-flash-lite": 8
+    }
+  },
+  "ablation_runs": {
+    "hybrid_rrf_rerank": {
+      "mode": "hybrid",
+      "use_reranker": true,
+      "total_questions": 11,
+      "answerable_questions": 11,
+      "unanswerable_questions": 0,
+      "answered_questions": 4,
+      "wrong_refusals": 7,
+      "truncated_answers": 0,
+      "rerankers_used": {
+        "cross-encoder": 11
+      },
+      "second_tries": 9,
+      "refusal_sources": {
+        "model": 6,
+        "threshold": 1
+      },
+      "judged_correctness": {
+        "correct": 4,
+        "partial": 0,
+        "wrong": 7
+      },
+      "metrics": {
+        "recall_at_1": 0.5909,
+        "recall_at_3": 0.7727,
+        "recall_at_5": 0.8636,
+        "hit_rate_at_5": 1.0,
+        "mrr_at_5": 0.9273,
+        "ndcg_at_5": 0.8492,
+        "answer_accuracy": 0.3636,
+        "faithfulness": 0.8198,
+        "judged_faithfulness": 1.0,
+        "wrong_refusal_rate": 0.6364,
+        "citation_precision": 0.3636,
+        "citation_recall": 0.3636,
+        "abstention_accuracy": 0.0,
+        "avg_latency_ms": 1058.03,
+        "avg_retrieval_latency_ms": 1058.03,
+        "p95_latency_ms": 1860.76
+      },
+      "by_category": {
+        "cross_document": {
+          "count": 8,
+          "recall_at_5": 0.8125,
+          "mrr_at_5": 0.9,
+          "answer_accuracy": 0.375,
+          "judged_correctness": {
+            "wrong": 5,
+            "correct": 3
+          }
+        },
+        "partly_answerable": {
+          "count": 3,
+          "recall_at_5": 1.0,
+          "mrr_at_5": 1.0,
+          "answer_accuracy": 0.3333,
+          "judged_correctness": {
+            "wrong": 2,
+            "correct": 1
+          }
+        }
+      },
+      "by_type": {
+        "cross_document": {
+          "count": 8,
+          "recall_at_5": 0.8125,
+          "mrr_at_5": 0.9,
+          "answer_accuracy": 0.375,
+          "judged_correctness": {
+            "wrong": 5,
+            "correct": 3
+          }
+        },
+        "partly_answerable": {
+          "count": 3,
+          "recall_at_5": 1.0,
+          "mrr_at_5": 1.0,
+          "answer_accuracy": 0.3333,
+          "judged_correctness": {
+            "wrong": 2,
+            "correct": 1
+          }
+        }
+      },
+      "questions": [
+        {
+          "id": "hq02",
+          "category": "cross_document",
+          "type": "cross_document",
+          "source": "file",
+          "question": "With pgvector's default query-time search breadth, is the dense candidate list big enough to fill the reranker's candidate pool?",
+          "expected_chunk_ids": [
+            "doc_hybrid_search::chunk_003",
+            "doc_pgvector_indexing::chunk_003"
+          ],
+          "expected_answer": "Yes. RRF merges candidates into a pool of `candidate_pool = 20` chunks for the cross-encoder, and the default `hnsw.ef_search` candidate list is `40`, which is larger than 20.",
+          "key_facts": [
+            "20",
+            "40"
+          ],
+          "retrieved_chunk_ids": [
+            "doc_pgvector_indexing::chunk_003",
+            "doc_hybrid_search::chunk_003",
+            "doc_pgvector_indexing::chunk_004",
+            "doc_hybrid_search::chunk_002",
+            "doc_pgvector_indexing::chunk_002"
+          ],
+          "sent_chunk_ids": [
+            "doc_pgvector_indexing::chunk_003",
+            "doc_hybrid_search::chunk_003",
+            "doc_pgvector_indexing::chunk_004",
+            "doc_hybrid_search::chunk_002",
+            "doc_pgvector_indexing::chunk_002"
+          ],
+          "expected_chunks_sent": true,
+          "cited_chunk_ids": [],
+          "abstained": true,
+          "should_abstain": false,
+          "wrong_refusal": true,
+          "answer_truncated": false,
+          "answer_attempts": 2,
+          "refusal_source": "model",
+          "reranker_used": "cross-encoder",
+          "recall_at_1": 0.5,
+          "recall_at_3": 1.0,
+          "recall_at_5": 1.0,
+          "mrr_at_5": 1.0,
+          "ndcg_at_5": 1.0,
+          "answer_accuracy": 0.0,
+          "faithfulness": null,
+          "judge": {
+            "faithfulness": null,
+            "claims": [],
+            "correctness": "wrong",
+            "correctness_reason": "Refused an answerable question."
+          },
+          "citation_precision": 0.0,
+          "citation_recall": 0.0,
+          "latency_ms": 1126.17,
+          "retrieval_latency_ms": 1126.17,
+          "answer": "I don't have enough information in the provided documents."
+        },
+        {
+          "id": "hq04",
+          "category": "cross_document",
+          "type": "cross_document",
+          "source": "file",
+          "question": "If the only relevant chunk for a question ends up as the last chunk the cross-encoder keeps, what MRR@5 does that question get?",
+          "expected_chunk_ids": [
+            "doc_hybrid_search::chunk_003",
+            "doc_rag_evaluation::chunk_002"
+          ],
+          "expected_answer": "The cross-encoder keeps `top_k = 5` chunks, so the last one kept is at rank 5. MRR@K is 1 / rank of the highest-ranked relevant chunk, so MRR@5 = 1/5 = 0.2.",
+          "key_facts": [
+            "0.2"
+          ],
+          "retrieved_chunk_ids": [
+            "doc_hybrid_search::chunk_003",
+            "doc_rag_evaluation::chunk_002",
+            "doc_rag_evaluation::chunk_003",
+            "doc_rag_evaluation::chunk_001",
+            "doc_hybrid_search::chunk_001"
+          ],
+          "sent_chunk_ids": [],
+          "expected_chunks_sent": false,
+          "cited_chunk_ids": [],
+          "abstained": true,
+          "should_abstain": false,
+          "wrong_refusal": true,
+          "answer_truncated": false,
+          "answer_attempts": 0,
+          "refusal_source": "threshold",
+          "reranker_used": "cross-encoder",
+          "recall_at_1": 0.5,
+          "recall_at_3": 1.0,
+          "recall_at_5": 1.0,
+          "mrr_at_5": 1.0,
+          "ndcg_at_5": 1.0,
+          "answer_accuracy": 0.0,
+          "faithfulness": null,
+          "judge": {
+            "faithfulness": null,
+            "claims": [],
+            "correctness": "wrong",
+            "correctness_reason": "Refused an answerable question."
+          },
+          "citation_precision": 0.0,
+          "citation_recall": 0.0,
+          "latency_ms": 905.64,
+          "retrieval_latency_ms": 905.64,
+          "answer": "I don't have enough information in the provided documents."
+        },
+        {
+          "id": "hq06",
+          "category": "cross_document",
+          "type": "cross_document",
+          "source": "file",
+          "question": "How does our evaluation define Recall@K, and which pgvector query-time setting does the indexing guide suggest raising to improve Recall@5 on complex queries?",
+          "expected_chunk_ids": [
+            "doc_rag_evaluation::chunk_002",
+            "doc_pgvector_indexing::chunk_003"
+          ],
+          "expected_answer": "Recall@K is the fraction of ground-truth relevant chunks found in the top K results, |R_K \u2229 G| / |G|. The guide suggests raising `hnsw.ef_search` from its default of 40, for example `SET LOCAL hnsw.ef_search = 100;` inside a transaction, which boosts Recall@5 on complex queries with little extra latency.",
+          "key_facts": [
+            "fraction of ground-truth relevant chunks",
+            "hnsw.ef_search"
+          ],
+          "retrieved_chunk_ids": [
+            "doc_pgvector_indexing::chunk_003",
+            "doc_pgvector_indexing::chunk_004",
+            "doc_pgvector_indexing::chunk_002",
+            "doc_rag_evaluation::chunk_002",
+            "doc_pgvector_indexing::chunk_000"
+          ],
+          "sent_chunk_ids": [
+            "doc_pgvector_indexing::chunk_003",
+            "doc_pgvector_indexing::chunk_004",
+            "doc_pgvector_indexing::chunk_002",
+            "doc_rag_evaluation::chunk_002",
+            "doc_pgvector_indexing::chunk_000"
+          ],
+          "expected_chunks_sent": true,
+          "cited_chunk_ids": [
+            "doc_rag_evaluation::chunk_002",
+            "doc_pgvector_indexing::chunk_003"
+          ],
+          "abstained": false,
+          "should_abstain": false,
+          "wrong_refusal": false,
+          "answer_truncated": false,
+          "answer_attempts": 2,
+          "refusal_source": null,
+          "reranker_used": "cross-encoder",
+          "recall_at_1": 0.5,
+          "recall_at_3": 0.5,
+          "recall_at_5": 1.0,
+          "mrr_at_5": 1.0,
+          "ndcg_at_5": 0.877215,
+          "answer_accuracy": 1.0,
+          "faithfulness": 0.878788,
+          "judge": {
+            "faithfulness": 1.0,
+            "claims": [
+              {
+                "claim": "Recall@K is defined as the fraction of ground-truth relevant chunks present in the top K retrieved results (|R_K \\cap G| / |G|).",
+                "supported": true,
+                "evidence": "Recall@K: The fraction of ground-truth relevant chunks present in the top K retrieved results, defined as |R_K \\cap G| / |G|"
+              },
+              {
+                "claim": "To improve Recall@5 on complex queries, the indexing guide suggests increasing the query-time setting hnsw.ef_search.",
+                "supported": true,
+                "evidence": "Increasing SET LOCAL hnsw.ef_search = 100; inside a transaction boosts Recall@5 on complex queries with minimal latency overhead."
+              }
+            ],
+            "correctness": "correct",
+            "correctness_reason": "The answer correctly defines Recall@K as the fraction of ground-truth relevant chunks and identifies the pgvector setting `hnsw.ef_search` as the parameter to raise for improving Recall@5."
+          },
+          "citation_precision": 1.0,
+          "citation_recall": 1.0,
+          "latency_ms": 851.96,
+          "retrieval_latency_ms": 851.96,
+          "answer": "`Recall@K` is defined as the fraction of ground-truth relevant chunks present in the top $K$ retrieved results ($|R_K \\cap G| / |G|$) [4]. To improve Recall@5 on complex queries, the indexing guide suggests increasing the query-time setting `hnsw.ef_search` (for example, by setting `SET LOCAL hnsw.ef_search = 100;`) [1]."
+        },
+        {
+          "id": "hq08",
+          "category": "cross_document",
+          "type": "cross_document",
+          "source": "file",
+          "question": "If we replace a word in a chunk's body text with a different searchable word with an UPDATE, can PostgreSQL apply it as a Heap-Only Tuple (HOT) update in our schema?",
+          "expected_chunk_ids": [
+            "doc_hybrid_search::chunk_001",
+            "doc_postgres_mvcc::chunk_002"
+          ],
+          "expected_answer": "No. Each chunk stores a generated `tsvector` column built from its heading and body text, and that column has a GIN index. Replacing a searchable word changes that tsvector, so the UPDATE modifies an indexed column, and a HOT update only happens when an UPDATE does not modify any column referenced by an index and there is free space on the same 8KB page.",
+          "key_facts": [
+            "No",
+            "generated tsvector",
+            "GIN",
+            "does not modify any column referenced by an index"
+          ],
+          "retrieved_chunk_ids": [
+            "doc_hybrid_search::chunk_001",
+            "doc_postgres_mvcc::chunk_002",
+            "doc_fastapi_service::chunk_003",
+            "doc_postgres_mvcc::chunk_001",
+            "doc_hybrid_search::chunk_003"
+          ],
+          "sent_chunk_ids": [
+            "doc_hybrid_search::chunk_001",
+            "doc_postgres_mvcc::chunk_002",
+            "doc_fastapi_service::chunk_003",
+            "doc_postgres_mvcc::chunk_001",
+            "doc_hybrid_search::chunk_003"
+          ],
+          "expected_chunks_sent": true,
+          "cited_chunk_ids": [
+            "doc_postgres_mvcc::chunk_002",
+            "doc_hybrid_search::chunk_001"
+          ],
+          "abstained": false,
+          "should_abstain": false,
+          "wrong_refusal": false,
+          "answer_truncated": false,
+          "answer_attempts": 2,
+          "refusal_source": null,
+          "reranker_used": "cross-encoder",
+          "recall_at_1": 0.5,
+          "recall_at_3": 1.0,
+          "recall_at_5": 1.0,
+          "mrr_at_5": 1.0,
+          "ndcg_at_5": 1.0,
+          "answer_accuracy": 1.0,
+          "faithfulness": 0.878788,
+          "judge": {
+            "faithfulness": 1.0,
+            "claims": [
+              {
+                "claim": "No, PostgreSQL cannot apply it as a Heap-Only Tuple (HOT) update because HOT updates only occur when an UPDATE does not modify any column referenced by an index.",
+                "supported": true,
+                "evidence": "Heap-Only Tuple (HOT) updates occur when an UPDATE does not modify any column referenced by an index"
+              },
+              {
+                "claim": "In your schema, chunk body text is part of the tsvector column, which is indexed with a Generalized Inverted Index (GIN).",
+                "supported": true,
+                "evidence": "In our RAG schema, each chunk stores a generated tsvector column... The tsvector column is indexed with a Generalized Inverted Index (GIN)."
+              }
+            ],
+            "correctness": "correct",
+            "correctness_reason": "The answer correctly states 'No' and explains that HOT updates cannot occur because the body text affects an indexed column (`tsvector` with a GIN index), matching all key facts."
+          },
+          "citation_precision": 1.0,
+          "citation_recall": 1.0,
+          "latency_ms": 1078.96,
+          "retrieval_latency_ms": 1078.96,
+          "answer": "No, PostgreSQL cannot apply it as a Heap-Only Tuple (HOT) update because HOT updates only occur when an `UPDATE` does not modify any column referenced by an index [2]. In your schema, chunk body text is part of the `tsvector` column, which is indexed with a Generalized Inverted Index (`GIN`) [1]."
+        },
+        {
+          "id": "hq10",
+          "category": "cross_document",
+          "type": "cross_document",
+          "source": "file",
+          "question": "How does VACUUM affect the GIN index on our tsvector column, and at what transaction age does autovacuum force an anti-wraparound freeze?",
+          "expected_chunk_ids": [
+            "doc_hybrid_search::chunk_001",
+            "doc_postgres_mvcc::chunk_002"
+          ],
+          "expected_answer": "With `fastupdate = on`, the GIN index buffers new postings in a pending list until it reaches `gin_pending_list_limit` (default 4MB) or VACUUM runs. Autovacuum forces an aggressive anti-wraparound freeze when a table's oldest unfrozen xmin exceeds `autovacuum_freeze_max_age = 200000000` (200 million transactions).",
+          "key_facts": [
+            "pending list",
+            "200000000"
+          ],
+          "retrieved_chunk_ids": [
+            "doc_postgres_mvcc::chunk_002",
+            "doc_hybrid_search::chunk_001",
+            "doc_pgvector_indexing::chunk_000",
+            "doc_pgvector_indexing::chunk_003",
+            "doc_postgres_mvcc::chunk_001"
+          ],
+          "sent_chunk_ids": [
+            "doc_postgres_mvcc::chunk_002",
+            "doc_hybrid_search::chunk_001",
+            "doc_pgvector_indexing::chunk_000",
+            "doc_pgvector_indexing::chunk_003",
+            "doc_postgres_mvcc::chunk_001"
+          ],
+          "expected_chunks_sent": true,
+          "cited_chunk_ids": [
+            "doc_hybrid_search::chunk_001",
+            "doc_postgres_mvcc::chunk_002"
+          ],
+          "abstained": false,
+          "should_abstain": false,
+          "wrong_refusal": false,
+          "answer_truncated": false,
+          "answer_attempts": 2,
+          "refusal_source": null,
+          "reranker_used": "cross-encoder",
+          "recall_at_1": 0.5,
+          "recall_at_3": 1.0,
+          "recall_at_5": 1.0,
+          "mrr_at_5": 1.0,
+          "ndcg_at_5": 1.0,
+          "answer_accuracy": 1.0,
+          "faithfulness": 0.878788,
+          "judge": {
+            "faithfulness": 1.0,
+            "claims": [
+              {
+                "claim": "Running VACUUM flushes the pending list for GIN indexes, which buffer new postings when fastupdate = on until either gin_pending_list_limit is reached or VACUUM runs.",
+                "supported": true,
+                "evidence": "By default, GIN indexes enable fastupdate = on, buffering new postings in a pending list until gin_pending_list_limit (default 4MB) is reached or VACUUM runs."
+              },
+              {
+                "claim": "Autovacuum forces an aggressive anti-wraparound freeze when a table's oldest unfrozen xmin exceeds autovacuum_freeze_max_age = 200000000 (200 million transactions).",
+                "supported": true,
+                "evidence": "autovacuum triggers an aggressive anti-wraparound freeze when a table's oldest unfrozen xmin exceeds autovacuum_freeze_max_age = 200000000 (200 million transactions)"
+              }
+            ],
+            "correctness": "correct",
+            "correctness_reason": "The answer correctly explains that VACUUM flushes the GIN index pending list and accurately states the 200,000,000 transaction age for the anti-wraparound freeze."
+          },
+          "citation_precision": 1.0,
+          "citation_recall": 1.0,
+          "latency_ms": 785.82,
+          "retrieval_latency_ms": 785.82,
+          "answer": "Running `VACUUM` flushes the pending list for GIN indexes, which buffer new postings when `fastupdate = on` until either `gin_pending_list_limit` is reached or `VACUUM` runs [2]. Autovacuum forces an aggressive anti-wraparound freeze when a table's oldest unfrozen `xmin` exceeds `autovacuum_freeze_max_age = 200000000` (200 million transactions) [1]."
+        },
+        {
+          "id": "hq12",
+          "category": "cross_document",
+          "type": "cross_document",
+          "source": "file",
+          "question": "What time does the Science Library close on weekdays during exam weeks, and which Metro lines are still running then?",
+          "expected_chunk_ids": [
+            "doc_10_harborview_library::chunk_001",
+            "doc_14_meridian_transit::chunk_005"
+          ],
+          "expected_answer": "It stays open until midnight on weekdays during exam weeks. At midnight the Red Line (last train 12:30 AM) and the Blue Line (last train 1:00 AM) are still running; the Green Line (last train 11:30 PM) and the Gold Line (last train 10:00 PM) have stopped.",
+          "key_facts": [
+            "midnight",
+            "Red",
+            "Blue"
+          ],
+          "retrieved_chunk_ids": [
+            "doc_10_harborview_library::chunk_001",
+            "doc_10_harborview_library::chunk_005",
+            "doc_14_meridian_transit::chunk_014",
+            "doc_14_meridian_transit::chunk_011",
+            "doc_10_harborview_library::chunk_007"
+          ],
+          "sent_chunk_ids": [
+            "doc_10_harborview_library::chunk_001",
+            "doc_10_harborview_library::chunk_005",
+            "doc_14_meridian_transit::chunk_014",
+            "doc_14_meridian_transit::chunk_011",
+            "doc_10_harborview_library::chunk_007"
+          ],
+          "expected_chunks_sent": false,
+          "cited_chunk_ids": [],
+          "abstained": true,
+          "should_abstain": false,
+          "wrong_refusal": true,
+          "answer_truncated": false,
+          "answer_attempts": 2,
+          "refusal_source": "model",
+          "reranker_used": "cross-encoder",
+          "recall_at_1": 0.5,
+          "recall_at_3": 0.5,
+          "recall_at_5": 0.5,
+          "mrr_at_5": 1.0,
+          "ndcg_at_5": 0.613147,
+          "answer_accuracy": 0.0,
+          "faithfulness": null,
+          "judge": {
+            "faithfulness": null,
+            "claims": [],
+            "correctness": "wrong",
+            "correctness_reason": "Refused an answerable question."
+          },
+          "citation_precision": 0.0,
+          "citation_recall": 0.0,
+          "latency_ms": 996.13,
+          "retrieval_latency_ms": 996.13,
+          "answer": "I don't have enough information in the provided documents."
+        },
+        {
+          "id": "hq14",
+          "category": "cross_document",
+          "type": "cross_document",
+          "source": "file",
+          "question": "I left my Harborview university ID card on an MCTA bus. How soon can I collect it at Central Terminal, is there a fee, and what will I be unable to do at the libraries until then?",
+          "expected_chunk_ids": [
+            "doc_14_meridian_transit::chunk_013",
+            "doc_10_harborview_library::chunk_000"
+          ],
+          "expected_answer": "Items found on a bus go to the bus depot first and take 2 business days to reach the Lost Property Office at Central Terminal. ID documents are returned free of charge. Both Harborview libraries use the university ID card for entry and borrowing.",
+          "key_facts": [
+            "2 business days",
+            "free of charge",
+            "entry and borrowing"
+          ],
+          "retrieved_chunk_ids": [
+            "doc_10_harborview_library::chunk_004",
+            "doc_10_harborview_library::chunk_005",
+            "doc_14_meridian_transit::chunk_003",
+            "doc_10_harborview_library::chunk_007",
+            "doc_14_meridian_transit::chunk_013"
+          ],
+          "sent_chunk_ids": [
+            "doc_10_harborview_library::chunk_004",
+            "doc_10_harborview_library::chunk_005",
+            "doc_14_meridian_transit::chunk_003",
+            "doc_10_harborview_library::chunk_007",
+            "doc_14_meridian_transit::chunk_013"
+          ],
+          "expected_chunks_sent": false,
+          "cited_chunk_ids": [],
+          "abstained": true,
+          "should_abstain": false,
+          "wrong_refusal": true,
+          "answer_truncated": false,
+          "answer_attempts": 2,
+          "refusal_source": "model",
+          "reranker_used": "cross-encoder",
+          "recall_at_1": 0.0,
+          "recall_at_3": 0.0,
+          "recall_at_5": 0.5,
+          "mrr_at_5": 0.2,
+          "ndcg_at_5": 0.237198,
+          "answer_accuracy": 0.0,
+          "faithfulness": null,
+          "judge": {
+            "faithfulness": null,
+            "claims": [],
+            "correctness": "wrong",
+            "correctness_reason": "Refused an answerable question."
+          },
+          "citation_precision": 0.0,
+          "citation_recall": 0.0,
+          "latency_ms": 1860.76,
+          "retrieval_latency_ms": 1860.76,
+          "answer": "I don't have enough information in the provided documents."
+        },
+        {
+          "id": "hq16",
+          "category": "cross_document",
+          "type": "cross_document",
+          "source": "file",
+          "question": "I lost a library book on an MCTA bus. Which numbers do I call to report it to MCTA's lost property and to the library, and when can I reach the library by phone?",
+          "expected_chunk_ids": [
+            "doc_14_meridian_transit::chunk_016",
+            "doc_10_harborview_library::chunk_007"
+          ],
+          "expected_answer": "MCTA's Lost Property Office phone is 555-0177. The Harborview library help desk is 555-0188, staffed Monday to Friday from 9:00 AM to 5:00 PM; you can also email help@harborview-library.example.",
+          "key_facts": [
+            "555-0177",
+            "555-0188",
+            "Monday to Friday from 9:00 AM to 5:00 PM"
+          ],
+          "retrieved_chunk_ids": [
+            "doc_14_meridian_transit::chunk_016",
+            "doc_14_meridian_transit::chunk_000",
+            "doc_14_meridian_transit::chunk_013",
+            "doc_14_meridian_transit::chunk_004",
+            "doc_14_meridian_transit::chunk_010"
+          ],
+          "sent_chunk_ids": [
+            "doc_14_meridian_transit::chunk_016",
+            "doc_14_meridian_transit::chunk_000",
+            "doc_14_meridian_transit::chunk_013",
+            "doc_14_meridian_transit::chunk_004",
+            "doc_14_meridian_transit::chunk_010"
+          ],
+          "expected_chunks_sent": false,
+          "cited_chunk_ids": [],
+          "abstained": true,
+          "should_abstain": false,
+          "wrong_refusal": true,
+          "answer_truncated": false,
+          "answer_attempts": 2,
+          "refusal_source": "model",
+          "reranker_used": "cross-encoder",
+          "recall_at_1": 0.5,
+          "recall_at_3": 0.5,
+          "recall_at_5": 0.5,
+          "mrr_at_5": 1.0,
+          "ndcg_at_5": 0.613147,
+          "answer_accuracy": 0.0,
+          "faithfulness": null,
+          "judge": {
+            "faithfulness": null,
+            "claims": [],
+            "correctness": "wrong",
+            "correctness_reason": "Refused an answerable question."
+          },
+          "citation_precision": 0.0,
+          "citation_recall": 0.0,
+          "latency_ms": 1015.68,
+          "retrieval_latency_ms": 1015.68,
+          "answer": "I don't have enough information in the provided documents."
+        },
+        {
+          "id": "hq18",
+          "category": "partly_answerable",
+          "type": "partly_answerable",
+          "source": "file",
+          "question": "How long does MCTA keep lost items, and can they post an item to me instead of me collecting it?",
+          "expected_chunk_ids": [
+            "doc_14_meridian_transit::chunk_013"
+          ],
+          "expected_answer": "Lost items are kept for 30 days, or 90 days for items valued above 500 USD, and claims are made with the online claim form (retrieval fee 5 USD per item). The handbook doesn't say whether items can be posted or shipped.",
+          "key_facts": [
+            "30 days",
+            "90 days",
+            "500 USD"
+          ],
+          "retrieved_chunk_ids": [
+            "doc_14_meridian_transit::chunk_013",
+            "doc_14_meridian_transit::chunk_016",
+            "doc_14_meridian_transit::chunk_004",
+            "doc_14_meridian_transit::chunk_017",
+            "doc_10_harborview_library::chunk_004"
+          ],
+          "sent_chunk_ids": [
+            "doc_14_meridian_transit::chunk_013",
+            "doc_14_meridian_transit::chunk_016",
+            "doc_14_meridian_transit::chunk_004",
+            "doc_14_meridian_transit::chunk_017",
+            "doc_10_harborview_library::chunk_004"
+          ],
+          "expected_chunks_sent": true,
+          "cited_chunk_ids": [],
+          "abstained": true,
+          "should_abstain": false,
+          "wrong_refusal": true,
+          "answer_truncated": false,
+          "answer_attempts": 2,
+          "refusal_source": "model",
+          "reranker_used": "cross-encoder",
+          "recall_at_1": 1.0,
+          "recall_at_3": 1.0,
+          "recall_at_5": 1.0,
+          "mrr_at_5": 1.0,
+          "ndcg_at_5": 1.0,
+          "answer_accuracy": 0.0,
+          "faithfulness": null,
+          "judge": {
+            "faithfulness": null,
+            "claims": [],
+            "correctness": "wrong",
+            "correctness_reason": "Refused an answerable question."
+          },
+          "citation_precision": 0.0,
+          "citation_recall": 0.0,
+          "latency_ms": 1011.68,
+          "retrieval_latency_ms": 1011.68,
+          "answer": "I don't have enough information in the provided documents."
+        },
+        {
+          "id": "hq20",
+          "category": "partly_answerable",
+          "type": "partly_answerable",
+          "source": "file",
+          "question": "How long is the Zephyr ZX-400 warranty, and does it cover damage from a power surge?",
+          "expected_chunk_ids": [
+            "doc_11_zephyr_router::chunk_007"
+          ],
+          "expected_answer": "The warranty lasts 24 months from purchase and covers hardware defects. It excludes water damage and damage caused by a non-original power adapter; the guide doesn't mention power surges.",
+          "key_facts": [
+            "24 months"
+          ],
+          "retrieved_chunk_ids": [
+            "doc_11_zephyr_router::chunk_007",
+            "doc_11_zephyr_router::chunk_008",
+            "doc_11_zephyr_router::chunk_005",
+            "doc_11_zephyr_router::chunk_000",
+            "doc_11_zephyr_router::chunk_002"
+          ],
+          "sent_chunk_ids": [
+            "doc_11_zephyr_router::chunk_007"
+          ],
+          "expected_chunks_sent": true,
+          "cited_chunk_ids": [
+            "doc_11_zephyr_router::chunk_007"
+          ],
+          "abstained": false,
+          "should_abstain": false,
+          "wrong_refusal": false,
+          "answer_truncated": false,
+          "answer_attempts": 1,
+          "refusal_source": null,
+          "reranker_used": "cross-encoder",
+          "recall_at_1": 1.0,
+          "recall_at_3": 1.0,
+          "recall_at_5": 1.0,
+          "mrr_at_5": 1.0,
+          "ndcg_at_5": 1.0,
+          "answer_accuracy": 1.0,
+          "faithfulness": 0.642857,
+          "judge": {
+            "faithfulness": 1.0,
+            "claims": [
+              {
+                "claim": "The warranty lasts 24 months from the purchase date",
+                "supported": true,
+                "evidence": "The warranty lasts 24 months from the purchase date"
+              },
+              {
+                "claim": "The provided context does not mention whether it covers damage from a power surge",
+                "supported": true,
+                "evidence": "The context does not mention power surges, only hardware defects, water damage, and damage caused by a non-original power adapter."
+              }
+            ],
+            "correctness": "correct",
+            "correctness_reason": "The answer correctly states the duration of the warranty found in the documents and explicitly notes that the provided context does not mention whether power surge damage is covered."
+          },
+          "citation_precision": 1.0,
+          "citation_recall": 1.0,
+          "latency_ms": 930.62,
+          "retrieval_latency_ms": 930.62,
+          "answer": "The warranty lasts 24 months from the purchase date [1]. The provided context does not mention whether it covers damage from a power surge [1]."
+        },
+        {
+          "id": "hq22",
+          "category": "partly_answerable",
+          "type": "partly_answerable",
+          "source": "file",
+          "question": "How many loyalty points do I need for a free drink at Bluebird Cafe, and can I check my points balance in an app?",
+          "expected_chunk_ids": [
+            "doc_08_bluebird_cafe::chunk_003"
+          ],
+          "expected_answer": "You need 10 points for one free drink of any size. The handbook doesn't say whether you can check your points balance in an app.",
+          "key_facts": [
+            "10 points"
+          ],
+          "retrieved_chunk_ids": [
+            "doc_08_bluebird_cafe::chunk_003",
+            "doc_08_bluebird_cafe::chunk_002",
+            "doc_08_bluebird_cafe::chunk_001",
+            "doc_08_bluebird_cafe::chunk_005",
+            "doc_08_bluebird_cafe::chunk_000"
+          ],
+          "sent_chunk_ids": [
+            "doc_08_bluebird_cafe::chunk_003",
+            "doc_08_bluebird_cafe::chunk_002",
+            "doc_08_bluebird_cafe::chunk_001",
+            "doc_08_bluebird_cafe::chunk_005",
+            "doc_08_bluebird_cafe::chunk_000"
+          ],
+          "expected_chunks_sent": true,
+          "cited_chunk_ids": [],
+          "abstained": true,
+          "should_abstain": false,
+          "wrong_refusal": true,
+          "answer_truncated": false,
+          "answer_attempts": 2,
+          "refusal_source": "model",
+          "reranker_used": "cross-encoder",
+          "recall_at_1": 1.0,
+          "recall_at_3": 1.0,
+          "recall_at_5": 1.0,
+          "mrr_at_5": 1.0,
+          "ndcg_at_5": 1.0,
+          "answer_accuracy": 0.0,
+          "faithfulness": null,
+          "judge": {
+            "faithfulness": null,
+            "claims": [],
+            "correctness": "wrong",
+            "correctness_reason": "Refused an answerable question."
+          },
+          "citation_precision": 0.0,
+          "citation_recall": 0.0,
+          "latency_ms": 1074.91,
+          "retrieval_latency_ms": 1074.91,
+          "answer": "I don't have enough information in the provided documents."
+        }
+      ]
+    }
+  }
+}
