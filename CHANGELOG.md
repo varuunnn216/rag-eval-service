@@ -3,6 +3,7 @@
 All notable documentation and repository updates to `rag-eval-service` are documented in this file.
 
 ## Unreleased
+- In DEMO_MODE, source labels that are Windows paths now reduce to the file name even without a document title (the full `C:\...` path was shown), and `C:/...` and `~/...` paths are hidden too.
 - Session cookies now get the `Secure` flag when `X-Forwarded-Proto` is a proxy-chain list such as `https, http` (only the first, client-facing entry is checked) instead of being sent without it.
 - `ALLOWED_ORIGINS` entries now have trailing slashes stripped (browsers never send one in `Origin`) and duplicates removed; a value with no usable origin (e.g. only `*`) falls back to the defaults instead of blocking every origin.
 - `POST /api/v1/eval/questions/bulk` now treats a single-string `ids` as one id (it was split into one-character ids and updated nothing) and returns a 400 for any other non-list value.

@@ -355,13 +355,23 @@ def get_allowed_origins() -> List[str]:
     return origins or list(_DEFAULT_ALLOWED_ORIGINS)
 
 
+_DRIVE_PATH_RE = re.compile(r"^[A-Za-z]:[\\/]")
+
+
 def sanitize_source_label(source: str, title: str = "") -> str:
     """Strip internal filesystem paths (e.g. data/corpus/, /Users/...) for non-admins in DEMO_MODE."""
     s = (source or "").strip()
     if not s:
         return title or ""
-    if "data/corpus/" in s or s.startswith("/") or "\\" in s:
-        name = Path(s).name
+    # Absolute/internal paths: POSIX ("/..."), home ("~/..."), Windows drive
+    # letters with either slash ("C:/..." or "C:\\..."), and backslash paths.
+    if (
+        "data/corpus/" in s
+        or s.startswith(("/", "~/"))
+        or "\\" in s
+        or _DRIVE_PATH_RE.match(s)
+    ):
+        name = Path(s.replace("\\", "/")).name
         return title or name
     return s
 

@@ -41,6 +41,16 @@ class TestSecurityUnit(unittest.TestCase):
         )
         self.assertEqual(sanitize_source_label("public-doc.md"), "public-doc.md")
 
+    def test_sanitize_source_label_hides_windows_and_home_paths(self) -> None:
+        # Without a title, a backslash path used to come back whole on POSIX hosts.
+        self.assertEqual(sanitize_source_label(r"C:\repo\secret\notes.txt"), "notes.txt")
+        self.assertEqual(sanitize_source_label("C:/Users/alice/guide.md", title="Guide"), "Guide")
+        self.assertEqual(sanitize_source_label("d:/work/plan.md"), "plan.md")
+        self.assertEqual(sanitize_source_label("~/docs/private.md"), "private.md")
+        # Ordinary labels, including ones containing a colon, are kept.
+        self.assertEqual(sanitize_source_label("Chapter 2: Setup"), "Chapter 2: Setup")
+        self.assertEqual(sanitize_source_label("https://example.com/doc"), "https://example.com/doc")
+
     def test_allowed_origins_normalises_env_value(self) -> None:
         env = {"ALLOWED_ORIGINS": " https://app.example/ , *, https://app.example,http://localhost:3000/ "}
         with mock.patch.dict(os.environ, env):
