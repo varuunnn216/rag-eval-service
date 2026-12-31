@@ -19,7 +19,7 @@ const ABLATION_LABELS = {
   dense_only: "Dense Only (pgvector)",
   sparse_only: "Sparse Only (tsvector)",
   hybrid_rrf: "Hybrid Search (RRF)",
-  hybrid_rrf_rerank: "Hybrid (RRF) + Cross-Encoder Rerank",
+  hybrid_rrf_rerank: "Hybrid (RRF) + Rerank",
 };
 
 const ABLATION_SHORT_LABELS = {
@@ -1993,7 +1993,26 @@ async function loadEvalReport() {
   }
 }
 
+/* Returns the warning to show above the scores, or "" when a real model wrote the answers. */
+function evalReportWarning(report) {
+  const meta = report && report.metadata;
+  if (!meta || !meta.answerer) {
+    return "This report doesn't record how it was made. Older reports used a stand-in that copies sentences from the documents, with offline embeddings, so don't read these scores as Gemini results.";
+  }
+  if (meta.answerer === "extractive") {
+    return "No AI model wrote these answers. A stand-in copied sentences from the documents, so faithfulness is close to 100% by design. Use these answer scores only to spot regressions.";
+  }
+  return "";
+}
+
 function renderEvalDashboard(report) {
+  const warningEl = document.getElementById("eval-report-warning");
+  if (warningEl) {
+    const warning = evalReportWarning(report);
+    warningEl.querySelector("span").textContent = warning;
+    warningEl.classList.toggle("hidden", !warning);
+  }
+
   const selectedKey = document.getElementById("ablation-config-select").value;
   const runs = report.ablation_runs || {};
   const activeRun = runs[selectedKey] || runs.hybrid_rrf_rerank;

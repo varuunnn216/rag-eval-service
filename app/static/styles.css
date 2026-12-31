@@ -1776,6 +1776,17 @@ input[type="range"] {
   font-size: 13px;
 }
 
+.warning-callout {
+  padding: var(--space-3);
+  margin-bottom: var(--space-4);
+  background: var(--accent-soft);
+  border: 1px solid var(--accent);
+  border-radius: var(--radius-md);
+  color: var(--text);
+  font-size: 14px;
+  line-height: 1.5;
+}
+
 .answer-box {
   font-size: 16px;
   line-height: 1.7;

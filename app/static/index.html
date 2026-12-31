@@ -8,7 +8,7 @@
   <link rel="preload" as="font" type="font/woff2" href="/static/fonts/SpaceGrotesk.woff2" crossorigin />
   <link rel="preload" as="font" type="font/woff2" href="/static/fonts/JetBrainsMono.woff2" crossorigin />
   <link rel="preload" as="font" type="font/woff2" href="/static/fonts/SpaceMono-400.woff2" crossorigin />
-  <link rel="stylesheet" href="/static/styles.css?v=2" />
+  <link rel="stylesheet" href="/static/styles.css?v=3" />
 </head>
 <body>
   <!-- Official React Bits Prism 3D Spectral Shader + Warm Perlin Waves Backdrop -->
@@ -935,7 +935,7 @@
             </select>
             <select id="eval-question-doc-select" class="hidden" aria-label="Select Document for Benchmark"></select>
             <select id="ablation-config-select" aria-label="Select Ablation Configuration">
-              <option value="hybrid_rrf_rerank" selected>Hybrid (RRF) + Cross-Encoder Rerank</option>
+              <option value="hybrid_rrf_rerank" selected>Hybrid (RRF) + Rerank</option>
               <option value="hybrid_rrf">Hybrid Search (RRF)</option>
               <option value="sparse_only">Sparse Only (tsvector)</option>
               <option value="dense_only">Dense Only (pgvector)</option>
@@ -953,6 +953,10 @@
           <div class="skeleton-card"></div>
         </div>
         <div id="eval-error" class="error-callout hidden" role="alert"></div>
+
+        <div id="eval-report-warning" class="warning-callout hidden" role="note">
+          <strong>These are not real model scores.</strong> <span></span>
+        </div>
 
         <!-- Grouped Metrics: "Retrieval" (3 cards) and "Answer quality" (4 cards) with NO orphan card (A.4) -->
         <div id="eval-kpi-groups" class="eval-kpi-groups">
@@ -1003,7 +1007,7 @@
             <span id="failed-questions-count" class="count-pill">0</span>
           </div>
           <div class="summary-right">
-            <span class="muted-text" id="failed-config-label">Hybrid (RRF) + Cross-Encoder Rerank</span>
+            <span class="muted-text" id="failed-config-label">Hybrid (RRF) + Rerank</span>
             <span class="chevron-icon" aria-hidden="true"></span>
           </div>
         </summary>
@@ -1342,6 +1346,6 @@
   <div id="toast-container" class="toast-container" aria-live="polite" aria-atomic="true"></div>
 
   <script src="/static/reactbits_fx.js?v=2"></script>
-  <script src="/static/app.js?v=3"></script>
+  <script src="/static/app.js?v=4"></script>
 </body>
 </html>
