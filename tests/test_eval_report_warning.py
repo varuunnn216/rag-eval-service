@@ -36,6 +36,12 @@ class EvalReportWarningTests(unittest.TestCase):
     def test_page_has_a_place_for_the_warning(self) -> None:
         self.assertIn('id="eval-report-warning"', (STATIC / "index.html").read_text(encoding="utf-8"))
 
+    def test_a_missing_setup_never_falls_back_to_another_one(self) -> None:
+        source = (STATIC / "app.js").read_text(encoding="utf-8")
+        self.assertNotIn("|| runs.hybrid_rrf_rerank", source)
+        self.assertIn("renderMissingConfig(selectedKey)", source)
+        self.assertIn('id="eval-config-missing"', (STATIC / "index.html").read_text(encoding="utf-8"))
+
 
 if __name__ == "__main__":
     unittest.main()

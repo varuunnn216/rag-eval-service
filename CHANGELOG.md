@@ -3,6 +3,7 @@
 All notable documentation and repository updates to `rag-eval-service` are documented in this file.
 
 ## Unreleased
+- The evaluation tab now says when a report has no results for the selected setup, instead of leaving another setup's scores on screen.
 - `python -m eval.runner --dry-run` shows the maximum number of Gemini calls by type without making any.
 - Loading the golden questions no longer embeds the whole corpus as a side effect, and a Gemini evaluation no longer reuses offline embeddings left behind by an earlier failed call.
 - `python -m eval.runner --questions q01,q35` runs a trial on chosen questions and writes `trial_eval_report*` instead of the main report.

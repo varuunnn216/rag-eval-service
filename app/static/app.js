@@ -2005,74 +2005,9 @@ function evalReportWarning(report) {
   return "";
 }
 
-function renderEvalDashboard(report) {
-  const warningEl = document.getElementById("eval-report-warning");
-  if (warningEl) {
-    const warning = evalReportWarning(report);
-    warningEl.querySelector("span").textContent = warning;
-    warningEl.classList.toggle("hidden", !warning);
-  }
+const fmtPct = (v) => (v == null ? "N/A" : `${(v * 100).toFixed(1)}%`);
 
-  const selectedKey = document.getElementById("ablation-config-select").value;
-  const runs = report.ablation_runs || {};
-  const activeRun = runs[selectedKey] || runs.hybrid_rrf_rerank;
-  if (!activeRun) return;
-
-  const totalQs = activeRun.total_questions || report.dataset_size || 60;
-  const ansQs = activeRun.answerable_questions || 50;
-  const trapQs = activeRun.unanswerable_questions || 10;
-
-  const subEl = document.getElementById("eval-subtitle-text");
-  if (subEl) {
-    subEl.textContent = `Benchmark retrieval and answer accuracy across ${totalQs} test questions (${ansQs} answerable, ${trapQs} unanswerable traps) and 4 ablation configurations.`;
-  }
-
-  const m = activeRun.metrics;
-  const fmtPct = (v) => (v == null ? "N/A" : `${(v * 100).toFixed(1)}%`);
-
-  // Group 1: Retrieval (Recall@5, MRR@5, nDCG@5) — 3 cards, no orphan
-  document.getElementById("eval-retrieval-kpis").innerHTML = `
-    <div class="kpi-box">
-      <div class="kpi-label">Recall@5</div>
-      <div class="kpi-val">${(m.recall_at_5 * 100).toFixed(1)}%</div>
-      <div class="kpi-sub">${ansQs} answerable questions</div>
-    </div>
-    <div class="kpi-box">
-      <div class="kpi-label">MRR@5</div>
-      <div class="kpi-val">${m.mrr_at_5.toFixed(3)}</div>
-      <div class="kpi-sub">Mean Reciprocal Rank</div>
-    </div>
-    <div class="kpi-box">
-      <div class="kpi-label">nDCG@5</div>
-      <div class="kpi-val">${m.ndcg_at_5.toFixed(3)}</div>
-      <div class="kpi-sub">Rank quality discount</div>
-    </div>
-  `;
-
-  // Group 2: Answer quality (Accuracy, Faithfulness, Citation recall, Abstention) — 4 cards, no orphan
-  document.getElementById("eval-answer-kpis").innerHTML = `
-    <div class="kpi-box">
-      <div class="kpi-label">Accuracy</div>
-      <div class="kpi-val">${(m.answer_accuracy * 100).toFixed(1)}%</div>
-      <div class="kpi-sub">Key-fact coverage (${totalQs} QA)</div>
-    </div>
-    <div class="kpi-box">
-      <div class="kpi-label">Faithfulness</div>
-      <div class="kpi-val">${fmtPct(m.faithfulness)}</div>
-      <div class="kpi-sub">Word overlap with cited chunks${activeRun.answered_questions != null ? ` (${activeRun.answered_questions} answered)` : ""}</div>
-    </div>
-    <div class="kpi-box">
-      <div class="kpi-label">Citation recall</div>
-      <div class="kpi-val">${(m.citation_recall * 100).toFixed(1)}%</div>
-      <div class="kpi-sub">Ground-truth chunks cited</div>
-    </div>
-    <div class="kpi-box">
-      <div class="kpi-label">Abstention</div>
-      <div class="kpi-val">${(m.abstention_accuracy * 100).toFixed(1)}%</div>
-      <div class="kpi-sub">${trapQs} unanswerable trap queries${activeRun.wrong_refusals != null ? `; ${activeRun.wrong_refusals} of ${ansQs} answerable wrongly refused` : ""}</div>
-    </div>
-  `;
-
+function renderAblationTable(runs, selectedKey) {
   // Compute best values per column across all 4 ablation configs
   const availKeys = Object.keys(ABLATION_LABELS).filter((k) => runs[k]);
   const metricKeysHigherBetter = [
@@ -2122,6 +2057,94 @@ function renderEvalDashboard(report) {
       `;
     })
     .join("");
+}
+
+/* Says so when the report has no results for the selected setup, instead of leaving another setup's scores up. */
+function renderMissingConfig(selectedKey) {
+  const noteEl = document.getElementById("eval-config-missing");
+  const name = ABLATION_LABELS[selectedKey] || selectedKey;
+  noteEl.textContent = `This report has no results for ${name}. Press "Run selected" to add them.`;
+  noteEl.classList.remove("hidden");
+  document.getElementById("eval-kpi-groups").classList.add("hidden");
+  ["type-cards", "category-cards", "failed-questions-tbody", "questions-tbody"].forEach((id) => {
+    document.getElementById(id).innerHTML = "";
+  });
+  document.getElementById("failed-questions-count").textContent = "0";
+  document.getElementById("failed-config-label").textContent = name;
+}
+
+function renderEvalDashboard(report) {
+  const warningEl = document.getElementById("eval-report-warning");
+  if (warningEl) {
+    const warning = evalReportWarning(report);
+    warningEl.querySelector("span").textContent = warning;
+    warningEl.classList.toggle("hidden", !warning);
+  }
+
+  const selectedKey = document.getElementById("ablation-config-select").value;
+  const runs = report.ablation_runs || {};
+  const activeRun = runs[selectedKey];
+  renderAblationTable(runs, selectedKey);
+  if (!activeRun) {
+    renderMissingConfig(selectedKey);
+    return;
+  }
+  document.getElementById("eval-config-missing").classList.add("hidden");
+  document.getElementById("eval-kpi-groups").classList.remove("hidden");
+
+  const totalQs = activeRun.total_questions || report.dataset_size || 60;
+  const ansQs = activeRun.answerable_questions || 50;
+  const trapQs = activeRun.unanswerable_questions || 10;
+
+  const subEl = document.getElementById("eval-subtitle-text");
+  if (subEl) {
+    subEl.textContent = `Benchmark retrieval and answer accuracy across ${totalQs} test questions (${ansQs} answerable, ${trapQs} unanswerable traps) and 4 ablation configurations.`;
+  }
+
+  const m = activeRun.metrics;
+
+  // Group 1: Retrieval (Recall@5, MRR@5, nDCG@5) — 3 cards, no orphan
+  document.getElementById("eval-retrieval-kpis").innerHTML = `
+    <div class="kpi-box">
+      <div class="kpi-label">Recall@5</div>
+      <div class="kpi-val">${(m.recall_at_5 * 100).toFixed(1)}%</div>
+      <div class="kpi-sub">${ansQs} answerable questions</div>
+    </div>
+    <div class="kpi-box">
+      <div class="kpi-label">MRR@5</div>
+      <div class="kpi-val">${m.mrr_at_5.toFixed(3)}</div>
+      <div class="kpi-sub">Mean Reciprocal Rank</div>
+    </div>
+    <div class="kpi-box">
+      <div class="kpi-label">nDCG@5</div>
+      <div class="kpi-val">${m.ndcg_at_5.toFixed(3)}</div>
+      <div class="kpi-sub">Rank quality discount</div>
+    </div>
+  `;
+
+  // Group 2: Answer quality (Accuracy, Faithfulness, Citation recall, Abstention) — 4 cards, no orphan
+  document.getElementById("eval-answer-kpis").innerHTML = `
+    <div class="kpi-box">
+      <div class="kpi-label">Accuracy</div>
+      <div class="kpi-val">${(m.answer_accuracy * 100).toFixed(1)}%</div>
+      <div class="kpi-sub">Key-fact coverage (${totalQs} QA)</div>
+    </div>
+    <div class="kpi-box">
+      <div class="kpi-label">Faithfulness</div>
+      <div class="kpi-val">${fmtPct(m.faithfulness)}</div>
+      <div class="kpi-sub">Word overlap with cited chunks${activeRun.answered_questions != null ? ` (${activeRun.answered_questions} answered)` : ""}</div>
+    </div>
+    <div class="kpi-box">
+      <div class="kpi-label">Citation recall</div>
+      <div class="kpi-val">${(m.citation_recall * 100).toFixed(1)}%</div>
+      <div class="kpi-sub">Ground-truth chunks cited</div>
+    </div>
+    <div class="kpi-box">
+      <div class="kpi-label">Abstention</div>
+      <div class="kpi-val">${(m.abstention_accuracy * 100).toFixed(1)}%</div>
+      <div class="kpi-sub">${trapQs} unanswerable trap queries${activeRun.wrong_refusals != null ? `; ${activeRun.wrong_refusals} of ${ansQs} answerable wrongly refused` : ""}</div>
+    </div>
+  `;
 
   const badgeEl = document.getElementById("eval-dataset-badge");
   if (badgeEl) {
