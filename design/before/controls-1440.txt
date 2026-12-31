@@ -1,0 +1,593 @@
+button#brand-home-link RAG Workbench
+button#- Ask
+button#- Evaluate
+button#- Documents
+button#- Ask a question
+button#- Upload documents
+article#- Ask your documents Get answers with a citation for every cla
+button#- Open Ask
+article#- Measure quality Run 40 test questions and see retrieval and 
+button#- Open Evaluate
+article#- Manage your corpus Upload files or browse what’s indexed. Op
+button#- Open Documents
+summary#- 1 Ask a Question
+textarea#question-input What time does the cafe open on Sunday?
+button#ask-submit-btn Run ⌘↵
+button#- Sunday opening time Exact lookup
+button#- ₹700 refund approval Policy rule
+button#- Wi-Fi password Unanswerable trap
+button#- Nut allergy handling Safety protocol
+button#- 2026 Casual Pass rates Updated policy
+button#- Reset jammed dock latch CLI command
+summary#- 2 Pipeline Settings Advanced Defaults active
+button#reset-settings-btn Reset to defaults
+select#mode-select Hybrid RRF (Dense + Sparse) Dense only (pgvector) Sparse onl
+input#reranker-toggle on
+input#query-expansion-toggle on
+select#ask-scope-mode All (sample + mine) Sample library only My documents only
+button#doc-scope-btn All documents (11) ▾
+input#- on
+input#- on
+input#- on
+input#- on
+input#- on
+input#- on
+input#- on
+input#- on
+input#- on
+input#- on
+input#- on
+input#- on
+input#topk-slider 5
+input#pool-slider 20
+input#rerank-min-slider 0.25
+input#rerank-ratio-slider 0.6
+input#rerank-max-slider 3
+select#llm-model-select gemini-3.5-flash-lite gemini-2.5-flash gemini-3.8-flash
+input#temperature-slider LLM Temperature
+summary#- Answer Not found in documents
+button#show-abstain-chunks-btn Show retrieved chunks anyway
+button#copy-answer-btn Copy answer
+button#copy-json-btn Copy JSON
+button#toggle-metrics-details-btn Details
+summary#- Show prompt sent to LLM
+summary#- Citations 0
+summary#- Retrieved Context (5) 0 used / 5 retrieved
+button#sort-final-btn Final Rank
+button#sort-rerank-btn Rerank Score
+button#toggle-dropped-chunks-btn Show 5 dropped chunks
+button#- [inline onclick] Show full text
+button#- [inline onclick] Show full text
+button#- [inline onclick] Show full text
+button#- [inline onclick] Show full text
+button#eval-subtab-benchmark Benchmark
+button#eval-subtab-bank Question bank 0
+select#eval-question-set-select Question set: Golden only Question set: Golden + synthetic Q
+select#eval-question-doc-select doc_08_bluebird_cafedoc_09_nimbus_bikesharedoc_10_harborview
+select#ablation-config-select Hybrid (RRF) + Rerank Hybrid Search (RRF) Sparse Only (tsvec
+button#run-selected-eval-btn Run selected (Hybrid + Rerank)
+button#run-eval-btn Run all 4
+summary#- Failed questions 30 Hybrid (RRF) + Rerank
+button#- [inline onclick] Test Live
+button#- [inline onclick] Question bank
+button#- [inline onclick] Test Live
+button#- [inline onclick] Question bank
+button#- [inline onclick] Test Live
+button#- [inline onclick] Question bank
+button#- [inline onclick] Test Live
+button#- [inline onclick] Question bank
+button#- [inline onclick] Test Live
+button#- [inline onclick] Question bank
+button#- [inline onclick] Test Live
+button#- [inline onclick] Question bank
+button#- [inline onclick] Test Live
+button#- [inline onclick] Question bank
+button#- [inline onclick] Test Live
+button#- [inline onclick] Question bank
+button#- [inline onclick] Test Live
+button#- [inline onclick] Question bank
+button#- [inline onclick] Test Live
+button#- [inline onclick] Question bank
+button#- [inline onclick] Test Live
+button#- [inline onclick] Question bank
+button#- [inline onclick] Test Live
+button#- [inline onclick] Question bank
+button#- [inline onclick] Test Live
+button#- [inline onclick] Question bank
+button#- [inline onclick] Test Live
+button#- [inline onclick] Question bank
+button#- [inline onclick] Test Live
+button#- [inline onclick] Question bank
+button#- [inline onclick] Test Live
+button#- [inline onclick] Question bank
+button#- [inline onclick] Test Live
+button#- [inline onclick] Question bank
+button#- [inline onclick] Test Live
+button#- [inline onclick] Question bank
+button#- [inline onclick] Test Live
+button#- [inline onclick] Question bank
+button#- [inline onclick] Test Live
+button#- [inline onclick] Question bank
+button#- [inline onclick] Test Live
+button#- [inline onclick] Question bank
+button#- [inline onclick] Test Live
+button#- [inline onclick] Question bank
+button#- [inline onclick] Test Live
+button#- [inline onclick] Question bank
+button#- [inline onclick] Test Live
+button#- [inline onclick] Question bank
+button#- [inline onclick] Test Live
+button#- [inline onclick] Question bank
+button#- [inline onclick] Test Live
+button#- [inline onclick] Question bank
+button#- [inline onclick] Test Live
+button#- [inline onclick] Question bank
+button#- [inline onclick] Test Live
+button#- [inline onclick] Question bank
+button#- [inline onclick] Test Live
+button#- [inline onclick] Question bank
+button#- [inline onclick] Test Live
+button#- [inline onclick] Question bank
+select#eval-category-filter All Categories Exact Lookup Semantic / Conceptual Multi-Hop 
+input#eval-search-filter Search Evaluation Questions
+button#- [inline onclick] Test Live
+button#- [inline onclick] Question bank
+button#- [inline onclick] Test Live
+button#- [inline onclick] Question bank
+button#- [inline onclick] Test Live
+button#- [inline onclick] Question bank
+button#- [inline onclick] Test Live
+button#- [inline onclick] Question bank
+button#- [inline onclick] Test Live
+button#- [inline onclick] Question bank
+button#- [inline onclick] Test Live
+button#- [inline onclick] Question bank
+button#- [inline onclick] Test Live
+button#- [inline onclick] Question bank
+button#- [inline onclick] Test Live
+button#- [inline onclick] Question bank
+button#- [inline onclick] Test Live
+button#- [inline onclick] Question bank
+button#- [inline onclick] Test Live
+button#- [inline onclick] Question bank
+button#- [inline onclick] Test Live
+button#- [inline onclick] Question bank
+button#- [inline onclick] Test Live
+button#- [inline onclick] Question bank
+button#- [inline onclick] Test Live
+button#- [inline onclick] Question bank
+button#- [inline onclick] Test Live
+button#- [inline onclick] Question bank
+button#- [inline onclick] Test Live
+button#- [inline onclick] Question bank
+button#- [inline onclick] Test Live
+button#- [inline onclick] Question bank
+button#- [inline onclick] Test Live
+button#- [inline onclick] Question bank
+button#- [inline onclick] Test Live
+button#- [inline onclick] Question bank
+button#- [inline onclick] Test Live
+button#- [inline onclick] Question bank
+button#- [inline onclick] Test Live
+button#- [inline onclick] Question bank
+button#- [inline onclick] Test Live
+button#- [inline onclick] Question bank
+button#- [inline onclick] Test Live
+button#- [inline onclick] Question bank
+button#- [inline onclick] Test Live
+button#- [inline onclick] Question bank
+button#- [inline onclick] Test Live
+button#- [inline onclick] Question bank
+button#- [inline onclick] Test Live
+button#- [inline onclick] Question bank
+button#- [inline onclick] Test Live
+button#- [inline onclick] Question bank
+button#- [inline onclick] Test Live
+button#- [inline onclick] Question bank
+button#- [inline onclick] Test Live
+button#- [inline onclick] Question bank
+button#- [inline onclick] Test Live
+button#- [inline onclick] Question bank
+button#- [inline onclick] Test Live
+button#- [inline onclick] Question bank
+button#- [inline onclick] Test Live
+button#- [inline onclick] Question bank
+button#- [inline onclick] Test Live
+button#- [inline onclick] Question bank
+button#- [inline onclick] Test Live
+button#- [inline onclick] Question bank
+button#- [inline onclick] Test Live
+button#- [inline onclick] Question bank
+button#- [inline onclick] Test Live
+button#- [inline onclick] Question bank
+button#- [inline onclick] Test Live
+button#- [inline onclick] Question bank
+button#- [inline onclick] Test Live
+button#- [inline onclick] Question bank
+button#- [inline onclick] Test Live
+button#- [inline onclick] Question bank
+button#- [inline onclick] Test Live
+button#- [inline onclick] Question bank
+button#- [inline onclick] Test Live
+button#- [inline onclick] Question bank
+button#- [inline onclick] Test Live
+button#- [inline onclick] Question bank
+button#- [inline onclick] Test Live
+button#- [inline onclick] Question bank
+button#- [inline onclick] Test Live
+button#- [inline onclick] Question bank
+button#- [inline onclick] Test Live
+button#- [inline onclick] Question bank
+button#- [inline onclick] Test Live
+button#- [inline onclick] Question bank
+button#- [inline onclick] Test Live
+button#- [inline onclick] Question bank
+button#- [inline onclick] Test Live
+button#- [inline onclick] Question bank
+button#- [inline onclick] Test Live
+button#- [inline onclick] Question bank
+button#- [inline onclick] Test Live
+button#- [inline onclick] Question bank
+button#- [inline onclick] Test Live
+button#- [inline onclick] Question bank
+button#- [inline onclick] Test Live
+button#- [inline onclick] Question bank
+button#- [inline onclick] Test Live
+button#- [inline onclick] Question bank
+button#- [inline onclick] Test Live
+button#- [inline onclick] Question bank
+button#- [inline onclick] Test Live
+button#- [inline onclick] Question bank
+button#- [inline onclick] Test Live
+button#- [inline onclick] Question bank
+button#- [inline onclick] Test Live
+button#- [inline onclick] Question bank
+button#- [inline onclick] Test Live
+button#- [inline onclick] Question bank
+button#- [inline onclick] Test Live
+button#- [inline onclick] Question bank
+button#- [inline onclick] Test Live
+button#- [inline onclick] Question bank
+button#- [inline onclick] Test Live
+button#- [inline onclick] Question bank
+button#- [inline onclick] Test Live
+button#- [inline onclick] Question bank
+button#- [inline onclick] Test Live
+button#- [inline onclick] Question bank
+button#- [inline onclick] Test Live
+button#- [inline onclick] Question bank
+button#- [inline onclick] Test Live
+button#- [inline onclick] Question bank
+button#- [inline onclick] Test Live
+button#- [inline onclick] Question bank
+button#- [inline onclick] Test Live
+button#- [inline onclick] Question bank
+button#- [inline onclick] Test Live
+button#- [inline onclick] Question bank
+button#- [inline onclick] Test Live
+button#- [inline onclick] Question bank
+button#- [inline onclick] Test Live
+button#- [inline onclick] Question bank
+button#- [inline onclick] Test Live
+button#- [inline onclick] Question bank
+button#- [inline onclick] Test Live
+button#- [inline onclick] Question bank
+button#- [inline onclick] Test Live
+button#- [inline onclick] Question bank
+button#qb-approve-visible-btn Approve all visible
+button#qb-add-toggle-btn + Add question
+select#qb-filter-doc All Docsdoc_08_bluebird_cafedoc_09_nimbus_bikesharedoc_10_ha
+select#qb-filter-type All Types Single Chunk Paraphrase Multi-Chunk Unanswerable
+select#qb-filter-source All Sources Golden Synthetic
+select#qb-filter-status All Statuses Draft Approved Rejected Needs Review
+input#qb-new-question Must end with ?
+select#qb-new-type single_chunk paraphrase multi_chunk unanswerable
+select#qb-new-doc doc_08_bluebird_cafedoc_09_nimbus_bikesharedoc_10_harborview
+select#qb-new-chunks doc_08_bluebird_cafe::chunk_000 — Bluebird Cafe Staff Handbo
+input#qb-new-answer Short expected answer (or ABSTAIN)
+input#qb-new-facts fact1, fact2
+button#- Save question
+button#qb-add-cancel-btn Cancel
+button#- [inline onclick] Preview / Edit
+button#- [inline onclick] Approve
+button#- [inline onclick] Reject
+button#- [inline onclick] Preview / Edit
+button#- [inline onclick] Approve
+button#- [inline onclick] Reject
+button#- [inline onclick] Preview / Edit
+button#- [inline onclick] Approve
+button#- [inline onclick] Reject
+button#- [inline onclick] Preview / Edit
+button#- [inline onclick] Approve
+button#- [inline onclick] Reject
+button#- [inline onclick] Preview / Edit
+button#- [inline onclick] Approve
+button#- [inline onclick] Reject
+button#- [inline onclick] Preview / Edit
+button#- [inline onclick] Approve
+button#- [inline onclick] Reject
+button#- [inline onclick] Preview / Edit
+button#- [inline onclick] Approve
+button#- [inline onclick] Reject
+button#- [inline onclick] Preview / Edit
+button#- [inline onclick] Approve
+button#- [inline onclick] Reject
+button#- [inline onclick] Preview / Edit
+button#- [inline onclick] Approve
+button#- [inline onclick] Reject
+button#- [inline onclick] Preview / Edit
+button#- [inline onclick] Approve
+button#- [inline onclick] Reject
+button#- [inline onclick] Preview / Edit
+button#- [inline onclick] Approve
+button#- [inline onclick] Reject
+button#- [inline onclick] Preview / Edit
+button#- [inline onclick] Approve
+button#- [inline onclick] Reject
+button#- [inline onclick] Preview / Edit
+button#- [inline onclick] Approve
+button#- [inline onclick] Reject
+button#- [inline onclick] Preview / Edit
+button#- [inline onclick] Approve
+button#- [inline onclick] Reject
+button#- [inline onclick] Preview / Edit
+button#- [inline onclick] Approve
+button#- [inline onclick] Reject
+button#- [inline onclick] Preview / Edit
+button#- [inline onclick] Approve
+button#- [inline onclick] Reject
+button#- [inline onclick] Preview / Edit
+button#- [inline onclick] Approve
+button#- [inline onclick] Reject
+button#- [inline onclick] Preview / Edit
+button#- [inline onclick] Approve
+button#- [inline onclick] Reject
+button#- [inline onclick] Preview / Edit
+button#- [inline onclick] Approve
+button#- [inline onclick] Reject
+button#- [inline onclick] Preview / Edit
+button#- [inline onclick] Approve
+button#- [inline onclick] Reject
+button#- [inline onclick] Preview / Edit
+button#- [inline onclick] Approve
+button#- [inline onclick] Reject
+button#- [inline onclick] Preview / Edit
+button#- [inline onclick] Approve
+button#- [inline onclick] Reject
+button#- [inline onclick] Preview / Edit
+button#- [inline onclick] Approve
+button#- [inline onclick] Reject
+button#- [inline onclick] Preview / Edit
+button#- [inline onclick] Approve
+button#- [inline onclick] Reject
+button#- [inline onclick] Preview / Edit
+button#- [inline onclick] Approve
+button#- [inline onclick] Reject
+button#- [inline onclick] Preview / Edit
+button#- [inline onclick] Approve
+button#- [inline onclick] Reject
+button#- [inline onclick] Preview / Edit
+button#- [inline onclick] Approve
+button#- [inline onclick] Reject
+button#- [inline onclick] Preview / Edit
+button#- [inline onclick] Approve
+button#- [inline onclick] Reject
+button#- [inline onclick] Preview / Edit
+button#- [inline onclick] Approve
+button#- [inline onclick] Reject
+button#- [inline onclick] Preview / Edit
+button#- [inline onclick] Approve
+button#- [inline onclick] Reject
+button#- [inline onclick] Preview / Edit
+button#- [inline onclick] Approve
+button#- [inline onclick] Reject
+button#- [inline onclick] Preview / Edit
+button#- [inline onclick] Approve
+button#- [inline onclick] Reject
+button#- [inline onclick] Preview / Edit
+button#- [inline onclick] Approve
+button#- [inline onclick] Reject
+button#- [inline onclick] Preview / Edit
+button#- [inline onclick] Approve
+button#- [inline onclick] Reject
+button#- [inline onclick] Preview / Edit
+button#- [inline onclick] Approve
+button#- [inline onclick] Reject
+button#- [inline onclick] Preview / Edit
+button#- [inline onclick] Approve
+button#- [inline onclick] Reject
+button#- [inline onclick] Preview / Edit
+button#- [inline onclick] Approve
+button#- [inline onclick] Reject
+button#- [inline onclick] Preview / Edit
+button#- [inline onclick] Approve
+button#- [inline onclick] Reject
+button#- [inline onclick] Preview / Edit
+button#- [inline onclick] Approve
+button#- [inline onclick] Reject
+button#- [inline onclick] Preview / Edit
+button#- [inline onclick] Approve
+button#- [inline onclick] Reject
+button#- [inline onclick] Preview / Edit
+button#- [inline onclick] Approve
+button#- [inline onclick] Reject
+button#- [inline onclick] Preview / Edit
+button#- [inline onclick] Approve
+button#- [inline onclick] Reject
+button#- [inline onclick] Preview / Edit
+button#- [inline onclick] Approve
+button#- [inline onclick] Reject
+button#- [inline onclick] Preview / Edit
+button#- [inline onclick] Approve
+button#- [inline onclick] Reject
+button#- [inline onclick] Preview / Edit
+button#- [inline onclick] Approve
+button#- [inline onclick] Reject
+button#- [inline onclick] Preview / Edit
+button#- [inline onclick] Approve
+button#- [inline onclick] Reject
+button#- [inline onclick] Preview / Edit
+button#- [inline onclick] Approve
+button#- [inline onclick] Reject
+button#- [inline onclick] Preview / Edit
+button#- [inline onclick] Approve
+button#- [inline onclick] Reject
+button#- [inline onclick] Preview / Edit
+button#- [inline onclick] Approve
+button#- [inline onclick] Reject
+button#- [inline onclick] Preview / Edit
+button#- [inline onclick] Approve
+button#- [inline onclick] Reject
+button#- [inline onclick] Preview / Edit
+button#- [inline onclick] Approve
+button#- [inline onclick] Reject
+button#- [inline onclick] Preview / Edit
+button#- [inline onclick] Approve
+button#- [inline onclick] Reject
+button#- [inline onclick] Preview / Edit
+button#- [inline onclick] Approve
+button#- [inline onclick] Reject
+button#- [inline onclick] Preview / Edit
+button#- [inline onclick] Approve
+button#- [inline onclick] Reject
+button#- [inline onclick] Preview / Edit
+button#- [inline onclick] Approve
+button#- [inline onclick] Reject
+button#- [inline onclick] Preview / Edit
+button#- [inline onclick] Approve
+button#- [inline onclick] Reject
+button#- [inline onclick] Preview / Edit
+button#- [inline onclick] Approve
+button#- [inline onclick] Reject
+button#- [inline onclick] Preview / Edit
+button#- [inline onclick] Approve
+button#- [inline onclick] Reject
+button#- [inline onclick] Preview / Edit
+button#- [inline onclick] Approve
+button#- [inline onclick] Reject
+button#- [inline onclick] Preview / Edit
+button#- [inline onclick] Approve
+button#- [inline onclick] Reject
+button#- [inline onclick] Preview / Edit
+button#- [inline onclick] Approve
+button#- [inline onclick] Reject
+button#- [inline onclick] Preview / Edit
+button#- [inline onclick] Approve
+button#- [inline onclick] Reject
+button#- [inline onclick] Preview / Edit
+button#- [inline onclick] Approve
+button#- [inline onclick] Reject
+button#- [inline onclick] Preview / Edit
+button#- [inline onclick] Approve
+button#- [inline onclick] Reject
+button#- [inline onclick] Preview / Edit
+button#- [inline onclick] Approve
+button#- [inline onclick] Reject
+button#- [inline onclick] Preview / Edit
+button#- [inline onclick] Approve
+button#- [inline onclick] Reject
+button#- [inline onclick] Preview / Edit
+button#- [inline onclick] Approve
+button#- [inline onclick] Reject
+button#- [inline onclick] Preview / Edit
+button#- [inline onclick] Approve
+button#- [inline onclick] Reject
+button#- [inline onclick] Preview / Edit
+button#- [inline onclick] Approve
+button#- [inline onclick] Reject
+button#- [inline onclick] Preview / Edit
+button#- [inline onclick] Approve
+button#- [inline onclick] Reject
+button#- [inline onclick] Preview / Edit
+button#- [inline onclick] Approve
+button#- [inline onclick] Reject
+button#- [inline onclick] Preview / Edit
+button#- [inline onclick] Approve
+button#- [inline onclick] Reject
+button#- [inline onclick] Preview / Edit
+button#- [inline onclick] Approve
+button#- [inline onclick] Reject
+button#- [inline onclick] Preview / Edit
+button#- [inline onclick] Approve
+button#- [inline onclick] Reject
+button#- [inline onclick] Preview / Edit
+button#- [inline onclick] Approve
+button#- [inline onclick] Reject
+button#- [inline onclick] Preview / Edit
+button#- [inline onclick] Approve
+button#- [inline onclick] Reject
+button#- [inline onclick] Preview / Edit
+button#- [inline onclick] Approve
+button#- [inline onclick] Reject
+button#- [inline onclick] Preview / Edit
+button#- [inline onclick] Approve
+button#- [inline onclick] Reject
+button#- [inline onclick] Preview / Edit
+button#- [inline onclick] Approve
+button#- [inline onclick] Reject
+button#- [inline onclick] Preview / Edit
+button#- [inline onclick] Approve
+button#- [inline onclick] Reject
+button#- [inline onclick] Preview / Edit
+button#- [inline onclick] Approve
+button#- [inline onclick] Reject
+button#qb-preview-close Close
+textarea#qb-edit-question 
+textarea#qb-edit-answer 
+input#qb-edit-facts 
+select#qb-edit-chunks 
+button#- Save changes
+button#qb-edit-approve Approve
+button#qb-edit-reject Reject
+button#refresh-docs-btn Refresh
+input#doc-search-input Search indexed documents
+button#- View chunks
+button#- Generate Questions
+button#- Delete
+button#- View chunks
+button#- Generate Questions
+button#- Delete
+button#- View chunks
+button#- Generate Questions
+button#- Delete
+button#- View chunks
+button#- Generate Questions
+button#- Delete
+button#- View chunks
+button#- Generate Questions
+button#- Delete
+button#- View chunks
+button#- Generate Questions
+button#- Delete
+button#- View chunks
+button#- Generate Questions
+button#- Delete
+button#- View chunks
+button#- Generate Questions
+button#- Delete
+button#- View chunks
+button#- Generate Questions
+button#- Delete
+button#- View chunks
+button#- Generate Questions
+button#- Delete
+button#- View chunks
+button#- Generate Questions
+button#- Delete
+button#load-sample-doc-btn Load a sample document
+input#file-upload-input Upload document file
+input#ingest-id e.g. doc_09_nimbus_bikeshare
+input#ingest-title e.g. Willow Creek Community Garden Guide
+input#ingest-source e.g. nimbus-bikeshare.md
+textarea#ingest-content Paste Markdown or plain text content, or choose a file above
+button#ingest-submit-btn Index document
+button#ask-sandbox-btn Ask about this document
+button#admin-logout-btn Sign out
+button#admin-login-link Admin
+button#close-admin-modal-btn Close
+input#admin-token-input Enter admin token...
+button#cancel-admin-btn Cancel
+button#submit-admin-btn Sign in
+button#close-chunks-modal-btn Close
+button#cancel-delete-btn Cancel
+button#confirm-delete-btn Delete document
