@@ -3,6 +3,7 @@
 All notable documentation and repository updates to `rag-eval-service` are documented in this file.
 
 ## Unreleased
+- Gemini evaluation runs now wait and retry on 429 and 503 responses, up to 4 tries per call, before stopping. Live requests don't wait.
 - The demo's evaluation tab now warns when a report came from the extractive stand-in or doesn't record how it was made, and no longer calls the rerank row a cross-encoder.
 - `POST /api/v1/search` in the FastAPI app no longer returns a 500 on every request; `SearchRequest` was missing `scope_mode`, which it now accepts (`all`, `sample` or `mine`).
 - Sandbox uploads no longer send a request to Gemini for suggested questions when `GEMINI_API_KEY` is still the `.env.example` placeholder; this also stops the offline tests from contacting Gemini.

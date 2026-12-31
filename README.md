@@ -99,7 +99,8 @@ Measured from [`eval/reports/latest_eval_report.md`](eval/reports/latest_eval_re
 python3 -m eval.runner --answerer extractive
 
 # Real evaluation: Gemini writes the answers and embeddings (uses your API quota).
-# Stops with an error, and writes no report, if the key is missing or any call fails.
+# Waits and retries when Gemini is busy (429 or 503), up to 4 tries per call. Stops with an
+# error, and writes no report, if that isn't enough, any other call fails or the key is missing.
 python3 -m eval.runner --answerer gemini --reranker cross-encoder
 
 # Run all offline unit tests (config, chunker, retrieval, eval metrics, security helpers, ...);

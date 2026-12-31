@@ -12,6 +12,7 @@ import urllib.request
 from app.config import get_settings
 from app.ingestion.chunker import estimate_token_count, linearize_tables
 from app.ingestion.embedder import _deterministic_feature_embedding
+from app.retry import RETRYABLE_STATUS, call_with_retries, status_code
 from app.retrieval.hybrid import retrieve_candidates, retrieve_candidates_with_timing
 from app.schemas import AskRequest, AskResponse, Citation, RetrievedChunk
 
@@ -285,6 +286,23 @@ def request_gemini(
     model_override: Optional[str] = None,
     temperature: Optional[float] = None,
     allow_model_fallback: bool = True,
+    tries: int = 1,
+) -> LLMResult:
+    """Call Gemini (see `_request_gemini_once`), waiting and retrying on 429 and 503 up to `tries` times."""
+    return call_with_retries(
+        lambda: _request_gemini_once(
+            prompt, system_prompt, model_override, temperature, allow_model_fallback
+        ),
+        tries,
+    )
+
+
+def _request_gemini_once(
+    prompt: str,
+    system_prompt: str,
+    model_override: Optional[str],
+    temperature: Optional[float],
+    allow_model_fallback: bool,
 ) -> LLMResult:
     """
     Execute a real Gemini API call.
@@ -322,7 +340,10 @@ def request_gemini(
                 contents=prompt,
                 config=types.GenerateContentConfig(**cfg_kwargs),
             )
-        except Exception:
+        except Exception as exc:
+            # The second attempt is for models that reject the thinking setting; it can't fix these.
+            if status_code(exc) in RETRYABLE_STATUS:
+                raise
             cfg_kwargs.pop("thinking_config", None)
             response = client.models.generate_content(
                 model=model_name,
@@ -389,6 +410,7 @@ def request_gemini(
                 last_error = LLMGenerationError(
                     f"Gemini API HTTP {http_err.code} ({candidate_model}): {err_body[:300]}"
                 )
+                last_error.__cause__ = http_err
                 break
             except Exception as exc:
                 last_error = LLMGenerationError(

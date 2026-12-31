@@ -9,6 +9,7 @@ from typing import Any, Dict, List, Optional, Tuple
 
 from app.config import env_flag, get_settings
 from app.ingestion.chunker import format_contextual_chunk_text
+from app.retry import EVAL_TRIES, call_with_retries
 from app.retrieval.query_expansion import get_synonym_stems
 from app.schemas import RetrievedChunk
 
@@ -225,10 +226,12 @@ def _gemini_semantic_rerank(
     query: str,
     candidates: List[RetrievedChunk],
     settings: Any,
+    tries: int = 1,
 ) -> Optional[Dict[str, float]]:
     """
     Use Gemini Flash as a semantic cross-encoder fallback when local CrossEncoder
     is unavailable. Returns {chunk_id: score in [0.0, 1.0]} or None on failure.
+    `tries` above 1 waits and retries on 429 and 503.
     """
     key = _gemini_reranker_key(settings)
     if key is None:
@@ -272,8 +275,12 @@ def _gemini_semantic_rerank(
             data=json.dumps(payload).encode("utf-8"),
             headers={"Content-Type": "application/json", "x-goog-api-key": key},
         )
-        with urllib.request.urlopen(req, timeout=12) as resp:
-            data = json.loads(resp.read().decode("utf-8"))
+
+        def request() -> Dict[str, Any]:
+            with urllib.request.urlopen(req, timeout=12) as resp:
+                return json.loads(resp.read().decode("utf-8"))
+
+        data = call_with_retries(request, tries)
         text = data["candidates"][0]["content"]["parts"][0]["text"]
         parsed = json.loads(text)
         scores_map: Dict[str, float] = {}
@@ -347,7 +354,9 @@ def rerank_chunks(
             chunk.final_score = rounded
     else:
         gemini_scores = (
-            _gemini_semantic_rerank(query, reranked, settings) if reranker in (None, "gemini") else None
+            _gemini_semantic_rerank(query, reranked, settings, tries=EVAL_TRIES if reranker == "gemini" else 1)
+            if reranker in (None, "gemini")
+            else None
         )
         if gemini_scores is None and reranker == "gemini":
             raise RerankerUnavailableError("The Gemini reranker call failed or returned no usable scores.")

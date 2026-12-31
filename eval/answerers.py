@@ -14,6 +14,7 @@ from app.generation.generator import (
     compute_claim_sentence_similarity,
     request_gemini,
 )
+from app.retry import EVAL_TRIES
 from eval.cache import ResponseCache
 
 ANSWERER_NAMES = ("gemini", "extractive")
@@ -142,6 +143,7 @@ class GeminiAnswerer:
             model_override=self.model,
             temperature=self.temperature,
             allow_model_fallback=False,
+            tries=EVAL_TRIES,
         )
         if not result.text.strip():
             raise LLMGenerationError(
