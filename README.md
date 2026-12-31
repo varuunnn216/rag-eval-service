@@ -71,26 +71,36 @@ Measured from [`eval/reports/latest_eval_report.md`](eval/reports/latest_eval_re
 
 ## Run locally
 
-1. **Install dependencies & configure environment:**
-   ```bash
-   python3 -m venv .venv
-   source .venv/bin/activate
-   pip install -r requirements.txt
-   cp .env.example .env
-   ```
-   Required/configurable env vars in `.env` (see `.env.example`): `GEMINI_API_KEY`, `DATABASE_URL`, `USE_EMBEDDED_PG`, `EMBEDDED_PG_DATA_DIR`, `EMBEDDING_MODEL`, `EMBEDDING_DIM`, `GENERATION_MODEL`, `RERANKER_MODEL`, `RRF_K`, `DENSE_WEIGHT`, `SPARSE_WEIGHT`, `DEFAULT_CANDIDATE_POOL`, `DEFAULT_TOP_K`, `RERANK_MIN_SCORE`, `RERANK_RELATIVE_FACTOR`, `RERANK_MAX_CHUNKS`, `RERANK_ABSTAIN_SCORE`, `CITATION_MIN_SIMILARITY`, `MIN_SPARSE_SCORE`, `MIN_CHUNK_TOKENS`, `DEMO_MODE`, `ADMIN_TOKEN`, `ALLOWED_ORIGINS`.
+```bash
+python3 -m venv .venv
+source .venv/bin/activate
+pip install -r requirements-local.txt   # requirements.txt leaves out embedded Postgres and the cross-encoder
+cp .env.example .env
+```
 
-2. **Start PostgreSQL + `pgvector`** (skip if `USE_EMBEDDED_PG=true`):
-   ```bash
-   docker compose up -d
-   # Set DATABASE_URL=postgresql://rag_user:rag_password@localhost:5432/rag_db in .env
-   ```
+Then open http://127.0.0.1:8000 after starting one of these. The sample documents load on startup.
 
-3. **Seed the corpus and start the server:**
-   ```bash
-   python3 -m app.ingestion.seed
-   uvicorn app.main:app --reload --port 8000
-   ```
+### Offline preview (no key, no cost)
+
+```bash
+GEMINI_API_KEY=your_gemini_api_key_here USE_EMBEDDED_PG=false python3 -m uvicorn app.main:app --port 8000
+```
+
+The placeholder key overrides a real one in `.env`, so nothing is sent to Gemini. Search, documents and the evaluation tab work, using an in-memory index and offline embeddings. **Ask** finds passages but shows "The language model could not generate an answer", because no model is connected. Leave `DATABASE_URL` blank in `.env`, or startup writes offline embeddings into that database.
+
+### Real mode (Gemini key, uses your quota)
+
+Set `GEMINI_API_KEY` in `.env`, keep `USE_EMBEDDED_PG=true`, then:
+
+```bash
+python3 -m uvicorn app.main:app --port 8000
+```
+
+Startup embeds the sample documents, and opening the page asks one example question, so both use a few Gemini calls. The first question can be slow while the cross-encoder downloads.
+
+To use Docker Postgres instead of the embedded one, run `docker compose up -d` and set `DATABASE_URL=postgresql://rag_user:rag_password@localhost:5432/rag_db` in `.env`.
+
+In both modes, **Run selected** and **Run all 4** on the evaluation tab use the extractive stand-in and overwrite `eval/reports/latest_eval_report.*`. Undo that with `git restore eval/reports`. Common settings are listed in [`.env.example`](.env.example).
 
 ## Tests and evals
 
