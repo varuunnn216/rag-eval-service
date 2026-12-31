@@ -1,6 +1,6 @@
 # RAG Evaluation Harness Report (72-Question Golden Dataset)
 
-> **Note:** the answers in this run came from an extractive stand-in that copies sentences from the retrieved text, not from Gemini. Answer Accuracy, Faithfulness, Citation Recall and Abstention Acc describe that stand-in. The run did not record which reranker was used, so "Cross-Encoder" below is unconfirmed.
+> **Note:** the answers in this run came from an extractive stand-in that copies sentences from the retrieved text, not from Gemini. Answer Accuracy, Faithfulness, Citation Recall and Abstention Acc describe that stand-in. The run also fell back to offline word-hash embeddings instead of Gemini embeddings, and at least 55 of 72 rankings in the "Cross-Encoder" row match the word-overlap scorer, not a cross-encoder.
 
 ## 1. Retrieval & Answer Accuracy Ablation Scorecard
 

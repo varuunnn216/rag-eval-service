@@ -15,6 +15,7 @@ class ReadmeClaimsTests(unittest.TestCase):
         note, table = results.split("| Configuration |", 1)
         self.assertIn("extractive stand-in", note)
         self.assertIn("do not come from Gemini", note)
+        self.assertIn("did not use Gemini embeddings", note)
         self.assertNotIn("Cross-Encoder", table)
 
     def test_reranker_note_matches_default_requirements(self) -> None:

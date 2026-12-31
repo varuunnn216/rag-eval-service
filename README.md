@@ -51,8 +51,8 @@ flowchart LR
 >
 > - **Faithfulness of 100% means very little here.** It counts word overlap, and copied sentences overlap almost by definition.
 > - **Real Gemini scores have not been measured yet.** They will replace these numbers.
-> - **Recall, MRR and NDCG are not affected**, because they are scored before any answer is written.
-> - **The reranker behind the last row was not recorded.** The report calls it a cross-encoder, but the code could have fallen back to another reranker without saying so.
+> - **The search scores (Recall, MRR, NDCG) did not use Gemini embeddings.** Re-running the same code with Gemini switched off gives exactly the same dense, sparse and hybrid rankings for all 72 questions, so the run had silently fallen back to the offline word-hash embeddings.
+> - **The last row is not a cross-encoder result.** The report called it one, but 55 of its 72 rankings are identical to the word-overlap scorer's. The run did not record what reranked the others.
 
 Measured from [`eval/reports/latest_eval_report.md`](eval/reports/latest_eval_report.md) across **72 questions** (59 answerable + 13 unanswerable across `exact_lookup`, `semantic_conceptual`, `multi_hop`, `unanswerable`, `paraphrase`, and `big_table_lookalike`):
 
@@ -116,7 +116,7 @@ BASE_URL=http://127.0.0.1:8000 python3 -m unittest tests/test_security.py -v
 
 ## Limitations and what I would do next
 - **Multi-hop accuracy (37.4%, measured with the extractive stand-in):** The real figure with Gemini is unknown. Single-pass retrieval may struggle on questions requiring synthesis across distant sections; adding iterative query decomposition or parent-document expansion would improve multi-hop synthesis.
-- **Reranking latency (747 ms):** Reranking added ~740 ms per query in the published run. That report did not record which reranker ran, so the cause needs measuring again.
+- **Reranking latency (747 ms):** Reranking added ~740 ms per query in the published run. That run mixed rerankers without recording which, so the cause needs measuring again.
 - **CI workflow:** Add a GitHub Actions workflow to run `unittest` on every PR.
 
 ## Contributing
