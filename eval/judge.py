@@ -9,6 +9,7 @@ LLM judge: a second Gemini model that scores each answer in two separate calls.
 from __future__ import annotations
 
 import json
+import re
 from collections import Counter
 from typing import Any, Dict, List, Literal, Optional, Sequence, Type, TypeVar
 
@@ -185,6 +186,24 @@ class GeminiJudge:
         raise JudgeError(f"{self.model} gave an invalid verdict {JUDGE_ATTEMPTS} times.{problem[:400]}")
 
 
+# A backslash that doesn't start a JSON escape, as in LaTeX quoted from the corpus (`\cap`, `\log_2`).
+_ESCAPE_RE = re.compile(r"\\(.)", re.DOTALL)
+_JSON_ESCAPES = frozenset('"\\/bfnrtu')
+
+
+def _loads(text: str) -> Any:
+    """`json.loads`, but stray backslashes are kept as plain text instead of failing the reply."""
+    try:
+        return json.loads(text)
+    except ValueError as exc:
+        if "Invalid \\escape" not in str(exc):
+            raise
+        # Read escapes in pairs, so a valid `\\` is left alone; double the backslash of any other.
+        return json.loads(_ESCAPE_RE.sub(
+            lambda m: m.group(0) if m.group(1) in _JSON_ESCAPES else "\\\\" + m.group(1), text
+        ))
+
+
 def _parse(text: str, schema: Type[Verdict]) -> Verdict:
     """Validate a judge reply. Raises ValueError with a short description of the problem."""
     cleaned = text.strip()
@@ -192,7 +211,7 @@ def _parse(text: str, schema: Type[Verdict]) -> Verdict:
         cleaned = cleaned.strip("`").strip()
         cleaned = cleaned[4:] if cleaned[:4].lower() == "json" else cleaned
     try:
-        return schema.model_validate(json.loads(cleaned))
+        return schema.model_validate(_loads(cleaned))
     except ValidationError as exc:
         first = exc.errors()[0]
         raise ValueError(f"{'.'.join(str(p) for p in first['loc'])}: {first['msg']}") from None

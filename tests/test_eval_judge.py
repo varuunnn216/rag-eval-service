@@ -75,6 +75,14 @@ class GeminiJudgeTests(JudgeTestCase):
         self.assertEqual(self.request.call_count, 2)
         self.assertEqual(list(self.cache.directory.iterdir()), [])
 
+    def test_latex_quoted_from_the_context_is_kept(self) -> None:
+        # The judge quotes `$|R_K \cap G|$` with single backslashes, which strict JSON rejects.
+        reply = r'{"claims": [{"claim": "A", "supported": true, "evidence": "$|R_K \cap G|$, \dots \log_2 \"ok\" a\\b\nc"}]}'
+        self.replies(reply)
+        claim = self.judge.faithfulness("q", "a", "ctx").claims[0]
+        self.assertEqual(claim.evidence, '$|R_K \\cap G|$, \\dots \\log_2 "ok" a\\b\nc')
+        self.assertEqual(self.judge.api_calls, 1)
+
     def test_loose_or_empty_claims_are_invalid(self) -> None:
         for reply in (
             '{"claims": []}',
