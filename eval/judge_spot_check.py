@@ -4,10 +4,10 @@ and report how often the two judges agree.
 
     python3 -m eval.judge_spot_check
 
-Picks up to 3 questions per verdict (correct, partial, wrong), fills any empty places from
-the rest, and never makes more than 18 calls: 9 questions, each repeated at most once if the
-reply is invalid. The sample depends only on the seed and the report, so every run picks the
-same questions. Refusals are left out, because no model graded them. Replies are cached in
+Picks up to 16 questions: up to 5 per verdict (correct, partial, wrong), with any empty
+places filled from the rest. Never makes more than 18 calls: a question is skipped, with the
+rest of the sample, once its possible repeat after an invalid reply could go over. The sample
+depends only on the seed and the report, so every run picks the same questions. Refusals are left out, because no model graded them. Replies are cached in
 eval/.cache/, so a repeat costs nothing. Writes eval/reports/judge_spot_check.json.
 """
 
@@ -29,8 +29,8 @@ OUTPUT_PATH = EVAL_DIR / "reports" / "judge_spot_check.json"
 SPOT_MODEL = "gemini-3.6-flash"
 CONFIG = "hybrid_rrf_rerank"
 MAX_CALLS = 18
-SAMPLE_SIZE = MAX_CALLS // JUDGE_ATTEMPTS
-PER_VERDICT = 3
+SAMPLE_SIZE = 16
+PER_VERDICT = 5
 SEED = 20260101
 VERDICTS = ("correct", "partial", "wrong")
 
@@ -65,9 +65,12 @@ def spot_check(report: Dict[str, Any], judge: GeminiJudge, config: str = CONFIG)
         raise ValueError(f"The report was judged by {judge.model} already; choose a different model.")
     sample = pick_sample(judged_questions(report, config))
     rows = []
+    not_checked: List[str] = []
     for q in sample:
-        if judge.api_calls + JUDGE_ATTEMPTS > MAX_CALLS:
-            break
+        # Each question can cost JUDGE_ATTEMPTS calls; stop before that could pass the limit.
+        if not_checked or judge.api_calls + JUDGE_ATTEMPTS > MAX_CALLS:
+            not_checked.append(q["id"])
+            continue
         second = judge.correctness(q["question"], q["answer"], q["expected_answer"], q.get("key_facts") or [])
         first = q["judge"]
         rows.append({
@@ -86,7 +89,8 @@ def spot_check(report: Dict[str, Any], judge: GeminiJudge, config: str = CONFIG)
     return {
         "report_date": report["metadata"].get("date"), "config": config, "seed": SEED,
         "first_judge": first_model, "second_judge": judge.model, "api_calls": judge.api_calls,
-        "checked": len(rows), "agreed": agreed, "by_first_verdict": by_first_verdict,
+        "sampled": len(sample), "checked": len(rows), "not_checked_call_limit": not_checked,
+        "agreed": agreed, "by_first_verdict": by_first_verdict,
         "disagreements": [r for r in rows if not r["agree"]], "rows": rows,
     }
 
@@ -103,6 +107,8 @@ def main(argv: Optional[Sequence[str]] = None) -> int:
     args.output.parent.mkdir(parents=True, exist_ok=True)
     args.output.write_text(json.dumps(result, indent=2, ensure_ascii=False) + "\n", encoding="utf-8")
     print(f"{result['first_judge']} and {result['second_judge']} agree on {result['agreed']} of {result['checked']}.")
+    if result["not_checked_call_limit"]:
+        print(f"Not checked, to stay within {MAX_CALLS} calls: {', '.join(result['not_checked_call_limit'])}")
     for verdict, counts in result["by_first_verdict"].items():
         print(f"  first judge said {verdict}: {counts['agree']} of {counts['checked']} agreed")
     for row in result["disagreements"]:

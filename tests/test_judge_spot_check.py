@@ -41,7 +41,7 @@ class FakeJudge:
 
 QUESTIONS = (
     [question(f"c{n:02d}", "correct") for n in range(20)]
-    + [question(f"p{n:02d}", "partial") for n in range(5)]
+    + [question(f"p{n:02d}", "partial") for n in range(7)]
     + [question(f"w{n:02d}", "wrong") for n in range(2)]
     + [question("r00", "wrong", abstained=True), question("u00", None)]
 )
@@ -52,8 +52,11 @@ class SampleTests(unittest.TestCase):
         sample = spot.pick_sample(spot.judged_questions(report(QUESTIONS)))
         self.assertEqual(sample, spot.pick_sample(spot.judged_questions(report(list(reversed(QUESTIONS))))))
         verdicts = [q["judge"]["correctness"] for q in sample]
-        self.assertEqual(len(sample), 9)
-        self.assertEqual((verdicts.count("partial"), verdicts.count("wrong")), (3, 2))
+        self.assertEqual(len(sample), 16)
+        # 5 correct, 5 partial and both wrongs, then 4 more at random from the rest.
+        self.assertEqual(verdicts.count("wrong"), 2)
+        self.assertGreaterEqual(verdicts.count("partial"), 5)
+        self.assertGreaterEqual(verdicts.count("correct"), 5)
         self.assertNotIn("r00", [q["id"] for q in sample])
         self.assertNotIn("u00", [q["id"] for q in sample])
 
@@ -62,23 +65,42 @@ class SampleTests(unittest.TestCase):
 
 
 class SpotCheckTests(unittest.TestCase):
+    def test_sample_caps_each_verdict_at_five(self) -> None:
+        many = [question(f"{v[0]}{n:02d}", v) for v in spot.VERDICTS for n in range(8)]
+        verdicts = [q["judge"]["correctness"] for q in spot.pick_sample(many)]
+        self.assertEqual(len(verdicts), 16)
+        self.assertTrue(all(verdicts.count(v) >= 5 for v in spot.VERDICTS))
+        self.assertEqual(sorted(verdicts.count(v) for v in spot.VERDICTS), [5, 5, 6])
+
     def test_agreement_and_disagreements(self) -> None:
         judge = FakeJudge({"p00": "partial", "p01": "wrong", "w00": "wrong", "w01": "partial"})
         result = spot.spot_check(report(QUESTIONS), judge)
-        self.assertEqual(result["checked"], 9)
+        self.assertEqual((result["sampled"], result["checked"]), (16, 16))
+        self.assertEqual(result["not_checked_call_limit"], [])
         self.assertLessEqual(result["api_calls"], spot.MAX_CALLS)
         asked = set(judge.asked)
         expected_disagree = {q for q in asked if q.startswith(("p", "w"))} - {"p00", "w00"}
         self.assertEqual({r["id"] for r in result["disagreements"]}, expected_disagree)
-        self.assertEqual(result["agreed"], 9 - len(expected_disagree))
+        self.assertEqual(result["agreed"], 16 - len(expected_disagree))
         row = result["disagreements"][0]
         self.assertEqual(row["first"]["model"], "gemini-3.5-flash-lite")
         self.assertEqual(row["second"]["model"], spot.SPOT_MODEL)
 
     def test_never_more_than_18_calls(self) -> None:
+        # One call each: 16 calls, and every question checked.
+        judge = FakeJudge()
+        self.assertEqual((spot.spot_check(report(QUESTIONS), judge)["checked"], judge.api_calls), (16, 16))
+        # Every reply repeated: 9 questions use 18 calls, and the other 7 are listed as not checked.
         judge = FakeJudge(calls_per_question=2)
         result = spot.spot_check(report(QUESTIONS), judge)
-        self.assertEqual((result["checked"], judge.api_calls), (9, 18))
+        self.assertEqual((result["checked"], judge.api_calls, len(result["not_checked_call_limit"])), (9, 18, 7))
+
+    def test_stops_before_a_question_could_pass_the_limit(self) -> None:
+        # After 17 calls, one more question could need 2 more and reach 19, so it isn't asked.
+        judge = FakeJudge()
+        judge.api_calls = 17
+        result = spot.spot_check(report(QUESTIONS), judge)
+        self.assertEqual((result["checked"], judge.api_calls), (0, 17))
 
     def test_needs_a_different_first_judge(self) -> None:
         with self.assertRaisesRegex(ValueError, "already"):
