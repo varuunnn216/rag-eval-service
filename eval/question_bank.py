@@ -165,7 +165,9 @@ def migrate_golden_dataset(write_if_needed: bool = True) -> List[Dict[str, Any]]
     if not path.exists():
         return []
     raw_items = json.loads(path.read_text(encoding="utf-8"))
-    lookup = _resolve_chunk_lookup()
+    # Building the lookup can embed the whole corpus, so only do it if a question needs it.
+    needs_lookup = any(item.get("expected_chunk_ids") and not item.get("gold_refs") for item in raw_items)
+    lookup = _resolve_chunk_lookup() if needs_lookup else {}
     migrated: List[Dict[str, Any]] = []
     changed = False
     for item in raw_items:

@@ -18,6 +18,7 @@ from app.ingestion.embedder import EmbeddingError, embedding_label
 from app.retrieval.reranker import RERANKER_NAMES, RerankerUnavailableError, ensure_reranker_available
 from app.schemas import AskRequest, RetrievalMode
 from eval.answerers import ANSWERER_NAMES, ExtractiveAnswerer, create_answerer
+from eval.budget import format_call_plan, max_gemini_calls
 from eval.cache import ResponseCache
 from eval.judge import DEFAULT_JUDGE_MODEL, GeminiJudge, judge_response
 from eval.metrics import (
@@ -718,8 +719,24 @@ def _build_parser() -> argparse.ArgumentParser:
         metavar="ID,ID",
         help="Trial run on these question ids only. Writes trial_eval_report* and leaves the main report alone.",
     )
+    parser.add_argument(
+        "--dry-run",
+        action="store_true",
+        help="Show the maximum number of Gemini calls by type, then stop without making any.",
+    )
     parser.add_argument("--output-dir", type=Path, help="Where to write the reports (default: eval/reports).")
     return parser
+
+
+def _dry_run(args: argparse.Namespace, reranker: str) -> str:
+    from eval.question_bank import get_eval_questions
+
+    dataset = _select_questions(args.questions) if args.questions else get_eval_questions()
+    configs = [cfg for cfg in ABLATION_CONFIGS if args.config in (None, cfg["name"])]
+    rows = max_gemini_calls(dataset, configs, reranker, args.judge_model)
+    if args.answerer == "extractive":
+        rows = [{**row, "calls": 0, "detail": "extractive runs are offline"} for row in rows]
+    return format_call_plan(rows, len(dataset), [cfg["name"] for cfg in configs])
 
 
 def main(argv: Optional[List[str]] = None) -> int:
@@ -728,19 +745,24 @@ def main(argv: Optional[List[str]] = None) -> int:
     offline = args.answerer == "extractive"
     if offline and args.reranker == "gemini":
         parser.error("--reranker gemini calls the API, but the extractive answerer runs offline")
+    # Go offline before anything else: loading the questions can already touch the search index.
+    if offline or args.dry_run:
+        _go_offline()
     if args.questions is not None:
         try:
             _select_questions(args.questions)
         except ValueError as exc:
             parser.error(str(exc))
-    if offline:
-        _go_offline()
+    reranker = args.reranker or ("lexical" if offline else "cross-encoder")
+    if args.dry_run:
+        print(_dry_run(args, reranker))
+        return 0
     try:
         suite = run_evaluation_suite(
             output_dir=args.output_dir,
             selected_config=args.config,
             answerer=args.answerer,
-            reranker=args.reranker or ("lexical" if offline else "cross-encoder"),
+            reranker=reranker,
             seed=not offline,
             use_cache=not args.no_cache,
             judge_model=args.judge_model,

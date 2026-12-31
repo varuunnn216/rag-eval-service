@@ -6,7 +6,7 @@ import logging
 import math
 import re
 import urllib.request
-from typing import Dict, List, Tuple
+from typing import Dict, List, Set, Tuple
 
 from app.config import env_flag, get_settings
 from app.retry import EVAL_TRIES, call_with_retries
@@ -120,6 +120,8 @@ def embedding_label() -> str:
 
 
 _EMBEDDING_CACHE: Dict[Tuple[str, int, str, str], List[float]] = {}
+# Cache keys that hold an offline fallback, which strict mode must not reuse.
+_FALLBACK_KEYS: Set[Tuple[str, int, str, str]] = set()
 
 
 class EmbeddingService:
@@ -186,6 +188,9 @@ class EmbeddingService:
             data = json.loads(resp.read().decode("utf-8"))
         return _normalize_vector(list(data["embedding"]["values"]))
 
+    def _is_cached(self, key: Tuple[str, int, str, str]) -> bool:
+        return key in _EMBEDDING_CACHE and not (self.strict and key in _FALLBACK_KEYS)
+
     def _embed_strict(self, texts: List[str], task_type: str) -> List[List[float]]:
         """One Gemini request for `texts`: retried if Gemini is busy, never replaced by a fallback."""
         try:
@@ -224,13 +229,15 @@ class EmbeddingService:
         missing_indices = [
             idx
             for idx, txt in enumerate(texts)
-            if (self.model, self.dim, "RETRIEVAL_DOCUMENT", txt) not in _EMBEDDING_CACHE
+            if not self._is_cached((self.model, self.dim, "RETRIEVAL_DOCUMENT", txt))
         ]
         if self.strict:
             for start in range(0, len(missing_indices), batch_size):
                 batch = [texts[idx] for idx in missing_indices[start : start + batch_size]]
                 for txt, vec in zip(batch, self._embed_strict(batch, "RETRIEVAL_DOCUMENT")):
-                    _EMBEDDING_CACHE[(self.model, self.dim, "RETRIEVAL_DOCUMENT", txt)] = vec
+                    key = (self.model, self.dim, "RETRIEVAL_DOCUMENT", txt)
+                    _EMBEDDING_CACHE[key] = vec
+                    _FALLBACK_KEYS.discard(key)
         elif missing_indices:
             missing_texts = [texts[idx] for idx in missing_indices]
             computed: List[List[float]] = []
@@ -260,6 +267,9 @@ class EmbeddingService:
                     _fallback_count += 1
                     logger.warning("Gemini embed_documents failed (%s); using deterministic fallback.", exc)
                     computed = [_deterministic_feature_embedding(t, self.dim) for t in missing_texts]
+                    _FALLBACK_KEYS.update(
+                        (self.model, self.dim, "RETRIEVAL_DOCUMENT", t) for t in missing_texts
+                    )
 
             for txt, vec in zip(missing_texts, computed):
                 _EMBEDDING_CACHE[(self.model, self.dim, "RETRIEVAL_DOCUMENT", txt)] = vec
@@ -273,11 +283,12 @@ class EmbeddingService:
             return _deterministic_feature_embedding(query, self.dim)
 
         cache_key = (self.model, self.dim, "RETRIEVAL_QUERY", query)
-        if cache_key in _EMBEDDING_CACHE:
+        if self._is_cached(cache_key):
             return _EMBEDDING_CACHE[cache_key]
 
         if self.strict:
             _EMBEDDING_CACHE[cache_key] = self._embed_strict([query], "RETRIEVAL_QUERY")[0]
+            _FALLBACK_KEYS.discard(cache_key)
             return _EMBEDDING_CACHE[cache_key]
 
         vec: List[float]
@@ -302,6 +313,7 @@ class EmbeddingService:
                 _fallback_count += 1
                 logger.warning("Gemini embed_query failed (%s); using deterministic fallback.", exc)
                 vec = _deterministic_feature_embedding(query, self.dim)
+                _FALLBACK_KEYS.add(cache_key)
 
         _EMBEDDING_CACHE[cache_key] = vec
         return vec
