@@ -3,6 +3,7 @@
 All notable documentation and repository updates to `rag-eval-service` are documented in this file.
 
 ## Unreleased
+- README and the published evaluation report now say that the answer scores came from an extractive stand-in, not Gemini, and the README describes which reranker is used in which install.
 - `scripts/ingest_remote.py` now errors when `--doc-id`, `--title` or `--source` is combined with `--dir`; they were applied if the directory held one file and silently ignored otherwise.
 - In DEMO_MODE, source labels that are Windows paths now reduce to the file name even without a document title (the full `C:\...` path was shown), and `C:/...` and `~/...` paths are hidden too.
 - Session cookies now get the `Secure` flag when `X-Forwarded-Proto` is a proxy-chain list such as `https, http` (only the first, client-facing entry is checked) instead of being sent without it.

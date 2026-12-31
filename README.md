@@ -1,6 +1,6 @@
 # RAG Service with Evaluation Harness
 
-FastAPI + PostgreSQL (`pgvector`) Retrieval-Augmented Generation service with hybrid search (dense + `tsvector` via RRF), local cross-encoder reranking, verifiable inline citations, and an automated evaluation harness.
+FastAPI + PostgreSQL (`pgvector`) Retrieval-Augmented Generation service with hybrid search (dense + `tsvector` via RRF), reranking, verifiable inline citations, and an automated evaluation harness.
 
 **Live Demo:** https://rag-eval-service.vercel.app/
 
@@ -8,7 +8,12 @@ FastAPI + PostgreSQL (`pgvector`) Retrieval-Augmented Generation service with hy
 
 ## What it does
 - **Heading-aware ingestion & idempotent storage:** Chunks Markdown/text documents deterministically (`{doc_id}::chunk_{idx:03d}`), generates 768-dim Gemini embeddings (`gemini-embedding-001`), and indexes weighted `tsvector` + HNSW vectors in PostgreSQL (`pgvector`).
-- **Hybrid retrieval + cross-encoder reranking:** Combines dense vector search and sparse lexical search (`ts_rank_cd`) via Reciprocal Rank Fusion (`RRF_K=60`), then reranks top candidates locally with `cross-encoder/ms-marco-MiniLM-L-6-v2`.
+- **Hybrid retrieval + reranking:** Combines dense vector search and sparse lexical search (`ts_rank_cd`) via Reciprocal Rank Fusion (`RRF_K=60`), then reranks the top candidates with the first of these that is available:
+  1. the local cross-encoder `cross-encoder/ms-marco-MiniLM-L-6-v2`, which needs `sentence-transformers` from `requirements-local.txt`;
+  2. Gemini, if `GEMINI_API_KEY` is set;
+  3. a word-overlap scorer.
+
+  The default `requirements.txt`, which the Docker image also uses, does not include `sentence-transformers`, so those installs use option 2 or 3.
 - **Grounded generation & abstention:** Generates answers with inline `[n]` citations, verifies citation similarity against retrieved chunks, and abstains on unanswerable queries when rerank scores fall below threshold.
 - **Public demo sandboxing:** Supports `DEMO_MODE=true` with per-session visitor document isolation (`24h` TTL + Vercel Cron cleanup), rate limiting, CSP headers, and `ADMIN_TOKEN`-gated corpus management.
 
@@ -29,7 +34,7 @@ flowchart LR
         Q --> Sparse["Sparse Search\n(ts_rank_cd)"]
         Dense --> RRF["Reciprocal Rank Fusion\n(RRF_K=60)"]
         Sparse --> RRF
-        RRF --> Rerank["Cross-Encoder Reranker\n(ms-marco-MiniLM-L-6-v2)"]
+        RRF --> Rerank["Reranker\n(cross-encoder, Gemini\nor word overlap)"]
     end
 
     subgraph Generation["3. Grounded Generation"]
@@ -42,6 +47,13 @@ flowchart LR
 
 ## Results
 
+> **The answer scores below do not come from Gemini.** The evaluation used an *extractive stand-in*: a function that copies matching sentences out of the retrieved text. This affects Answer Accuracy, Faithfulness, Citation Recall and Abstention Acc.
+>
+> - **Faithfulness of 100% means very little here.** It counts word overlap, and copied sentences overlap almost by definition.
+> - **Real Gemini scores have not been measured yet.** They will replace these numbers.
+> - **Recall, MRR and NDCG are not affected**, because they are scored before any answer is written.
+> - **The reranker behind the last row was not recorded.** The report calls it a cross-encoder, but the code could have fallen back to another reranker without saying so.
+
 Measured from [`eval/reports/latest_eval_report.md`](eval/reports/latest_eval_report.md) across **72 questions** (59 answerable + 13 unanswerable across `exact_lookup`, `semantic_conceptual`, `multi_hop`, `unanswerable`, `paraphrase`, and `big_table_lookalike`):
 
 | Configuration | Recall@5 | MRR@5 | NDCG@5 | Answer Accuracy | Faithfulness | Citation Recall | Abstention Acc | Avg Retrieval Latency |
@@ -49,12 +61,12 @@ Measured from [`eval/reports/latest_eval_report.md`](eval/reports/latest_eval_re
 | **Dense Only (`pgvector`)** | 94.9% | 0.864 | 0.882 | 66.2% | 100.0% | 76.4% | 92.3% | 358.57 ms |
 | **Sparse Only (`tsvector`)** | 100.0% | 0.969 | 0.974 | 69.3% | 100.0% | 84.0% | 53.8% | 3.47 ms |
 | **Hybrid Search (RRF)** | 96.6% | 0.921 | 0.931 | 70.7% | 100.0% | 85.4% | 61.5% | 8.26 ms |
-| **Hybrid (RRF) + Cross-Encoder Rerank** | **100.0%** | **0.966** | **0.975** | **73.7%** | **100.0%** | **88.4%** | **92.3%** | 747.22 ms |
+| **Hybrid (RRF) + Rerank** | **100.0%** | **0.966** | **0.975** | **73.7%** | **100.0%** | **88.4%** | **92.3%** | 747.22 ms |
 
 ## Tech stack
 - **Backend:** Python, FastAPI, Uvicorn
 - **Database & Search:** PostgreSQL 16 + `pgvector` (HNSW + GIN `tsvector`), `pgserver` (embedded local Postgres)
-- **Models:** Google Gemini (`gemini-embedding-001`, `gemini-3.5-flash-lite`), `sentence-transformers` (`cross-encoder/ms-marco-MiniLM-L-6-v2`)
+- **Models:** Google Gemini (`gemini-embedding-001`, `gemini-3.5-flash-lite`), optional `sentence-transformers` (`cross-encoder/ms-marco-MiniLM-L-6-v2`)
 - **Deployment:** Docker Compose, Vercel (`api/index.py` + Cron)
 
 ## Run locally
@@ -96,8 +108,8 @@ BASE_URL=http://127.0.0.1:8000 python3 -m unittest tests/test_security.py -v
 ```
 
 ## Limitations and what I would do next
-- **Multi-hop accuracy (37.4%):** Single-pass retrieval struggles on questions requiring synthesis across distant sections; adding iterative query decomposition or parent-document expansion would improve multi-hop synthesis.
-- **Cross-encoder latency (747 ms):** Running the MiniLM cross-encoder on CPU adds ~740 ms per query; batching on GPU or using an ONNX-quantized model would cut tail latency.
+- **Multi-hop accuracy (37.4%, measured with the extractive stand-in):** The real figure with Gemini is unknown. Single-pass retrieval may struggle on questions requiring synthesis across distant sections; adding iterative query decomposition or parent-document expansion would improve multi-hop synthesis.
+- **Reranking latency (747 ms):** Reranking added ~740 ms per query in the published run. That report did not record which reranker ran, so the cause needs measuring again.
 - **CI workflow:** Add a GitHub Actions workflow to run `unittest` on every PR.
 
 ## Contributing

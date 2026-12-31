@@ -1,5 +1,7 @@
 # RAG Evaluation Harness Report (72-Question Golden Dataset)
 
+> **Note:** the answers in this run came from an extractive stand-in that copies sentences from the retrieved text, not from Gemini. Answer Accuracy, Faithfulness, Citation Recall and Abstention Acc describe that stand-in. The run did not record which reranker was used, so "Cross-Encoder" below is unconfirmed.
+
 ## 1. Retrieval & Answer Accuracy Ablation Scorecard
 
 | Configuration | Recall@1 | Recall@3 | Recall@5 | MRR@5 | NDCG@5 | Answer Accuracy | Faithfulness | Citation Recall | Abstention Acc | Retrieval Latency (ms) |
