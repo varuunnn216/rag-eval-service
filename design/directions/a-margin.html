@@ -1,0 +1,86 @@
+<!DOCTYPE html>
+<html lang="en"><head><meta charset="utf-8"><meta name="viewport" content="width=device-width,initial-scale=1">
+<title>Direction A — Margin</title>
+<style>
+@font-face{font-family:News;src:url(fonts/Newsreader.woff2) format("woff2");font-weight:200 800}
+@font-face{font-family:News;font-style:italic;src:url(fonts/Newsreader-Italic.woff2) format("woff2");font-weight:200 800}
+@font-face{font-family:Pub;src:url(fonts/PublicSans.woff2) format("woff2");font-weight:100 900}
+@font-face{font-family:Mono;src:url(fonts/JetBrainsMono.woff2) format("woff2");font-weight:100 800}
+:root{--paper:#F6F7F5;--sheet:#FFFFFF;--ink:#16181B;--ink-2:#4B5159;--rule:#D8DBD6;--mark:#F7E26B;--mark-ink:#5C4B00;--ok:#1E6B47;--no:#4A5563}
+*{box-sizing:border-box;margin:0}
+body{background:var(--paper);color:var(--ink);font:16px/1.55 Pub,system-ui,sans-serif}
+.screen{max-width:1280px;margin:0 auto;padding:28px 40px 64px}
+.bar{display:flex;align-items:center;justify-content:space-between;padding-bottom:18px;border-bottom:1px solid var(--ink)}
+.brand{font:600 19px/1 News,serif;letter-spacing:-.01em}
+.brand b{font-weight:600;display:inline-block;width:10px;height:10px;background:var(--mark);margin-right:8px;transform:translateY(-1px)}
+.nav{display:flex;gap:28px;font-size:15px}.nav span[aria-current]{border-bottom:2px solid var(--ink);padding-bottom:4px}
+h1{font:400 clamp(44px,6.2vw,88px)/.98 News,serif;letter-spacing:-.025em;max-width:14ch;margin:56px 0 22px}
+.lede{font-size:19px;color:var(--ink-2);max-width:46ch}
+.cta{display:flex;gap:14px;margin-top:28px}
+.btn{font:600 15px/1 Pub;padding:15px 20px;border:1.5px solid var(--ink);background:var(--ink);color:#fff;border-radius:2px}
+.btn.ghost{background:transparent;color:var(--ink)}
+.demo{display:grid;grid-template-columns:minmax(0,1fr) 380px;gap:0;margin-top:64px;border-top:1px solid var(--rule)}
+.col{padding:28px 36px 28px 0}.rail{padding:28px 0 28px 28px;border-left:1px solid var(--rule)}
+.k{font-size:13px;color:var(--ink-2);margin-bottom:10px}
+.q{font:italic 400 28px/1.25 News,serif;margin-bottom:22px}
+.ans{font:400 22px/1.6 News,serif;max-width:36ch}
+sup{font:700 11px/1 Mono;background:var(--ink);color:#fff;padding:3px 5px;border-radius:2px;margin-left:3px;vertical-align:4px}
+sup.on{background:var(--mark);color:var(--mark-ink);outline:1.5px solid var(--mark-ink)}
+.src{padding:0 0 22px;margin-bottom:22px;border-bottom:1px solid var(--rule)}
+.src h4{font:600 13px/1.3 Pub;display:flex;gap:8px;align-items:baseline;margin-bottom:8px}
+.src h4 i{font:700 11px/1 Mono;font-style:normal;background:var(--ink);color:#fff;padding:3px 5px;border-radius:2px}
+.src p{font:400 16.5px/1.55 News,serif;color:var(--ink-2)}
+mark{background:linear-gradient(transparent 12%,var(--mark) 12%,var(--mark) 88%,transparent 88%);color:var(--ink);padding:0 2px}
+.id{font:400 12px/1 Mono;color:var(--ink-2);margin-top:8px}
+.tag{display:inline-block;font:600 12px/1 Pub;color:var(--ok);margin-top:20px}
+.hr{height:48px}
+/* ask */
+.ask{display:grid;grid-template-columns:minmax(0,1fr) 400px;gap:0;margin-top:28px}
+.box{border:1.5px solid var(--ink);background:var(--sheet);padding:18px 18px 14px;border-radius:2px}
+.box div{font:400 22px/1.4 News,serif;min-height:62px}
+.boxrow{display:flex;justify-content:space-between;align-items:center;margin-top:10px;font-size:13px;color:var(--ink-2)}
+.mode{display:inline-flex;border:1px solid var(--rule);border-radius:2px;font-size:13px}.mode span{padding:8px 12px}.mode span:first-child{background:var(--ink);color:#fff}.mode span.dis{color:#8A9098}
+.refuse{margin-top:28px;border:1.5px dashed var(--no);padding:22px;background:repeating-linear-gradient(135deg,transparent 0 9px,rgba(74,85,99,.06) 9px 10px)}
+.refuse h3{font:500 26px/1.2 News,serif;margin-bottom:6px}
+.meter{position:relative;height:8px;background:var(--rule);margin:22px 0 8px}
+.meter i{position:absolute;left:0;top:0;bottom:0;width:11%;background:var(--no)}
+.meter b{position:absolute;left:25%;top:-7px;bottom:-7px;width:2px;background:var(--ink)}
+.mrow{display:flex;justify-content:space-between;font:400 12px/1 Mono;color:var(--ink-2)}
+.chips{display:flex;flex-wrap:wrap;gap:8px;margin-top:16px}.chips span{font-size:13px;border:1px solid var(--rule);padding:8px 10px;border-radius:2px;background:var(--sheet)}
+@media(max-width:820px){.screen{padding:18px 18px 40px}.nav{gap:14px;font-size:14px}.demo,.ask{grid-template-columns:1fr}.rail{border-left:0;border-top:1px solid var(--rule);padding:22px 0 0}.col{padding:22px 0}h1{margin-top:36px}.q{font-size:23px}.ans{font-size:19px}.cta{flex-direction:column}.btn{text-align:center}}
+</style></head><body>
+<section class="screen" id="home">
+  <div class="bar"><span class="brand"><b></b>RAG Workbench</span><nav class="nav"><span>Ask</span><span>Evaluate</span><span>Documents</span></nav></div>
+  <h1>Answers that show their sources.</h1>
+  <p class="lede">Ask about your documents. Each sentence in the answer links to the passage it came from. If the documents don't say, it doesn't answer.</p>
+  <div class="cta"><span class="btn">Ask a question</span><span class="btn ghost">Add a document</span></div>
+  <div class="demo">
+    <div class="col"><div class="k">Sample question</div>
+      <div class="q">“A customer wants a 700 rupee refund. Who must approve it?”</div>
+      <div class="k">Sample answer</div>
+      <p class="ans">The shift manager must approve it.<sup class="on">1</sup> Cashiers can only approve refunds up to 500 rupees.<sup>1</sup></p>
+      <span class="tag">2 of 2 sentences matched to a passage</span>
+    </div>
+    <aside class="rail"><div class="k">Passage it used</div>
+      <div class="src"><h4><i>1</i>Bluebird Cafe Staff Handbook · Refund Policy</h4><p>A customer can get a full refund within 30 minutes of buying a drink if it was made wrong. Cashiers can approve refunds up to 500 rupees. <mark>Any refund above 500 rupees must be approved by the shift manager.</mark></p><div class="id">score 0.98 · doc_08_bluebird_cafe::chunk_002</div></div>
+      <div class="src" style="opacity:.6"><h4>Staff Roles · not used (score 0.04, below 0.25)</h4><p>Shift Manager: The shift manager opens and closes the cafe, counts the cash drawer and approves refunds above 500 rupees.</p><div class="id">doc_08_bluebird_cafe::chunk_001</div></div>
+    </aside>
+  </div>
+</section>
+<div class="hr"></div>
+<section class="screen" id="ask">
+  <div class="bar"><span class="brand"><b></b>RAG Workbench</span><nav class="nav"><span aria-current="page">Ask</span><span>Evaluate</span><span>Documents</span></nav></div>
+  <div class="ask">
+    <div class="col">
+      <div class="box"><div>What is the wifi password?</div><div class="boxrow"><span class="mode"><span>Single</span><span class="dis">Agent · Coming soon</span></span><span class="btn" style="padding:11px 16px">Ask ⌘↵</span></div></div>
+      <div class="chips"><span>Sunday opening time</span><span>₹700 refund approval</span><span>Wi-Fi password</span><span>Nut allergy handling</span></div>
+      <div class="refuse"><div class="k">No answer</div><h3>Your documents don't say.</h3><p style="color:var(--ink-2)">The closest passage scored 0.11. An answer needs at least 0.25, so nothing was sent to the model and nothing was made up.</p>
+        <div class="meter"><i></i><b></b></div><div class="mrow"><span>best 0.11</span><span>floor 0.25</span><span>1.00</span></div></div>
+    </div>
+    <aside class="rail"><div class="k">Closest passages (none good enough)</div>
+      <div class="src"><h4>Zephyr ZX-400 Router Guide · Initial Setup</h4><p>1. Plug in the power adapter and wait until the green LED blinks. 2. Connect the modem to the WAN port…</p><div class="id">score 0.11 · doc_11_zephyr_router::chunk_001</div></div>
+      <div class="src"><h4>Zephyr ZX-400 Router Guide · Factory Reset</h4><p>To reset the router, hold the Reset button for 10 seconds while the router is powered on, until all LEDs flash once…</p><div class="id">score 0.04 · doc_11_zephyr_router::chunk_005</div></div>
+    </aside>
+  </div>
+</section>
+</body></html>
