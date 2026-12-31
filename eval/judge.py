@@ -52,6 +52,7 @@ Choose one verdict:
 - "partial": gives some of it, but misses or gets wrong a part the question asks for.
 - "wrong": misses the main point, contradicts the reference, or doesn't answer.
 Different wording, formatting, order and extra detail that doesn't contradict the reference are fine. Ignore citation markers such as [1].
+Judge only what the question asks for. Leaving out reference details or key facts the question doesn't ask for must not lower the verdict.
 
 Reply with JSON only:
 {{"reason": "one or two sentences", "verdict": "correct"}}"""

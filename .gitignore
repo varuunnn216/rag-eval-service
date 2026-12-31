@@ -36,3 +36,6 @@ htmlcov/
 
 # Editor / agent plugin config
 .agents/
+
+# Judge check output
+eval/reports/judge_check*
