@@ -198,7 +198,9 @@ class EmbeddingService:
             from google.genai import types
 
             def request() -> List[List[float]]:
-                response = genai.Client(api_key=self.settings.gemini_api_key).models.embed_content(
+                # Keep a reference: the library closes the connection when the client is discarded.
+                client = genai.Client(api_key=self.settings.gemini_api_key)
+                response = client.models.embed_content(
                     model=self.model,
                     contents=texts,
                     config=types.EmbedContentConfig(task_type=task_type, output_dimensionality=self.dim),

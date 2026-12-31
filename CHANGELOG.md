@@ -3,6 +3,7 @@
 All notable documentation and repository updates to `rag-eval-service` are documented in this file.
 
 ## Unreleased
+- Gemini evaluation runs no longer stop at the first embedding with "the client has been closed". The embedding, answer and judge steps are now also tested through Google's real client library against a local HTTP server.
 - README now explains both ways to run the app: an offline preview without a key, and real mode with Gemini.
 - The evaluation tab now says when a report has no results for the selected setup, instead of leaving another setup's scores on screen.
 - `python -m eval.runner --dry-run` shows the maximum number of Gemini calls by type without making any.
