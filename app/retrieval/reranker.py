@@ -63,6 +63,34 @@ def _get_cross_encoder(model_name: str) -> Optional[Any]:
         return None
 
 
+def _free_gpu_memory() -> None:
+    """Return memory the Mac GPU (MPS) keeps cached after a batch; it is shared with the rest of the system."""
+    try:
+        import torch
+
+        if torch.backends.mps.is_available():
+            torch.mps.empty_cache()
+    except Exception:  # pragma: no cover - torch missing or too old
+        pass
+
+
+def _predict(model: Any, pairs: List[Tuple[str, str]]) -> Any:
+    """
+    Score `pairs`, then free the GPU cache. If the GPU is out of memory, free it and try once more,
+    on the same device, so the scores are the same as they would have been.
+    """
+    try:
+        return model.predict(pairs)
+    except RuntimeError as exc:
+        if "out of memory" not in str(exc):
+            raise
+        logger.warning("Reranker ran out of GPU memory; freeing it and trying once more.")
+        _free_gpu_memory()
+        return model.predict(pairs)
+    finally:
+        _free_gpu_memory()
+
+
 def _stem(tok: str) -> str:
     if len(tok) > 5 and tok.endswith("ing"):
         return tok[:-3]
@@ -339,12 +367,12 @@ def rerank_chunks(
             for c in reranked
         ]
         pairs = [(query, doc_text) for doc_text in contextual_docs]
-        raw_scores = model.predict(pairs)
+        raw_scores = _predict(model, pairs)
         best_scores = [_sigmoid(float(v)) for v in raw_scores]
 
         if expanded_queries:
             for eq in expanded_queries[:2]:
-                eq_scores = model.predict([(eq, doc_text) for doc_text in contextual_docs])
+                eq_scores = _predict(model, [(eq, doc_text) for doc_text in contextual_docs])
                 for idx, val in enumerate(eq_scores):
                     best_scores[idx] = max(best_scores[idx], 0.96 * _sigmoid(float(val)))
 

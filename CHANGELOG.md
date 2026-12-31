@@ -3,6 +3,7 @@
 All notable documentation and repository updates to `rag-eval-service` are documented in this file.
 
 ## Unreleased
+- The cross-encoder reranker now frees the Mac GPU's cached memory after each batch, and tries a batch once more if the GPU runs out of memory, instead of stopping the evaluation.
 - Judge replies that quote LaTeX from the corpus (`\cap`, `\log_2`) with a single backslash are now read with the backslash kept as text, instead of being rejected as invalid JSON and stopping the run.
 - `python -m eval.judge_spot_check` re-judges a fixed random sample of a report's correctness verdicts (up to 16 questions, up to 5 each of correct, partial and wrong, at most 18 calls) with `gemini-3.6-flash`, and lists every disagreement.
 - The judge's default model, and the question generator's, are now `gemini-3.6-flash`: Google serves `gemini-3.5-flash` requests as `gemini-3.6-flash`. Evaluation reports record the model versions Google actually returned for answers and judge verdicts.
