@@ -104,6 +104,15 @@ def main() -> int:
 
     if bool(args.file) == bool(args.dir):
         parser.error("Provide exactly one of --file or --dir")
+    if args.dir:
+        # These name one document; with --dir they used to apply silently when
+        # the directory happened to hold a single file and be ignored otherwise.
+        per_file = [
+            flag for flag, value in (("--doc-id", args.doc_id), ("--title", args.title), ("--source", args.source))
+            if value is not None
+        ]
+        if per_file:
+            parser.error(f"{', '.join(per_file)} can only be used with --file, not --dir")
 
     admin_token = (os.environ.get("ADMIN_TOKEN") or "").strip()
     if not admin_token:
@@ -134,9 +143,9 @@ def main() -> int:
             args.base_url,
             admin_token,
             fpath,
-            doc_id=args.doc_id if len(files) == 1 else None,
-            title=args.title if len(files) == 1 else None,
-            source=args.source if len(files) == 1 else None,
+            doc_id=args.doc_id,
+            title=args.title,
+            source=args.source,
         )
         chunks = int(result.get("chunks_created", 0))
         total_chunks += chunks

@@ -3,6 +3,7 @@
 All notable documentation and repository updates to `rag-eval-service` are documented in this file.
 
 ## Unreleased
+- `scripts/ingest_remote.py` now errors when `--doc-id`, `--title` or `--source` is combined with `--dir`; they were applied if the directory held one file and silently ignored otherwise.
 - In DEMO_MODE, source labels that are Windows paths now reduce to the file name even without a document title (the full `C:\...` path was shown), and `C:/...` and `~/...` paths are hidden too.
 - Session cookies now get the `Secure` flag when `X-Forwarded-Proto` is a proxy-chain list such as `https, http` (only the first, client-facing entry is checked) instead of being sent without it.
 - `ALLOWED_ORIGINS` entries now have trailing slashes stripped (browsers never send one in `Origin`) and duplicates removed; a value with no usable origin (e.g. only `*`) falls back to the defaults instead of blocking every origin.
