@@ -138,15 +138,31 @@ def main() -> int:
             return 1
 
     total_chunks = 0
-    for fpath in files:
-        result = _ingest_one(
-            args.base_url,
-            admin_token,
-            fpath,
-            doc_id=args.doc_id,
-            title=args.title,
-            source=args.source,
-        )
+    for done, fpath in enumerate(files):
+        try:
+            result = _ingest_one(
+                args.base_url,
+                admin_token,
+                fpath,
+                doc_id=args.doc_id,
+                title=args.title,
+                source=args.source,
+            )
+        except UnicodeDecodeError:
+            result = None
+            reason = "not a UTF-8 text file"
+        except (RuntimeError, ValueError) as exc:
+            result = None
+            reason = str(exc)
+        if result is None:
+            # Stop at the first failure: the rest would most likely fail the same way
+            # (bad token, service down), and the summary says which files are in.
+            print(f"Error: could not ingest {fpath}: {reason}", file=sys.stderr)
+            print(
+                f"Stopped after {done} of {len(files)} file(s) ({total_chunks} chunk(s) created).",
+                file=sys.stderr,
+            )
+            return 1
         chunks = int(result.get("chunks_created", 0))
         total_chunks += chunks
         doc_ids = ", ".join(result.get("document_ids", []))

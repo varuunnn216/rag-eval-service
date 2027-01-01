@@ -16,13 +16,14 @@ _spec.loader.exec_module(ingest_remote)
 
 
 class TestIngestRemoteCli(unittest.TestCase):
-    def _run(self, argv):
+    def _run(self, argv, side_effect=None):
         stderr = io.StringIO()
         with mock.patch("sys.argv", ["ingest_remote.py", *argv]), \
                 mock.patch.dict(os.environ, {"ADMIN_TOKEN": "t"}), \
                 mock.patch.object(ingest_remote, "_ingest_one") as ingest, \
                 contextlib.redirect_stderr(stderr), contextlib.redirect_stdout(io.StringIO()):
             ingest.return_value = {"chunks_created": 1, "document_ids": ["doc_x"]}
+            ingest.side_effect = side_effect
             try:
                 code = ingest_remote.main()
             except SystemExit as exc:
@@ -57,6 +58,33 @@ class TestIngestRemoteCli(unittest.TestCase):
             code, _, ingest = self._run(["--dir", tmp])
             self.assertEqual(code, 0)
             self.assertEqual(ingest.call_count, 2)
+
+    def test_failed_upload_reports_file_and_progress_instead_of_traceback(self) -> None:
+        with tempfile.TemporaryDirectory() as tmp:
+            for name in ("a.md", "b.md", "c.md"):
+                Path(tmp, name).write_text("x", encoding="utf-8")
+            ok = {"chunks_created": 3, "document_ids": ["doc_a"]}
+            failure = RuntimeError("HTTP 401 from http://x/api/v1/ingest: bad token")
+            code, err, ingest = self._run(["--dir", tmp], side_effect=[ok, failure, ok])
+            self.assertEqual(code, 1)
+            self.assertEqual(ingest.call_count, 2)
+            self.assertIn("could not ingest", err)
+            self.assertIn("b.md: HTTP 401", err)
+            self.assertIn("Stopped after 1 of 3 file(s) (3 chunk(s) created)", err)
+
+    def test_non_utf8_file_reported_clearly(self) -> None:
+        with tempfile.TemporaryDirectory() as tmp:
+            path = Path(tmp, "latin1.txt")
+            path.write_bytes(b"caf\xe9\n")
+            err = io.StringIO()
+            with mock.patch("sys.argv", ["ingest_remote.py", "--file", str(path)]), \
+                    mock.patch.dict(os.environ, {"ADMIN_TOKEN": "t"}), \
+                    mock.patch.object(ingest_remote.urllib.request, "urlopen") as urlopen, \
+                    contextlib.redirect_stderr(err), contextlib.redirect_stdout(io.StringIO()):
+                code = ingest_remote.main()
+            self.assertEqual(code, 1)
+            self.assertIn("latin1.txt: not a UTF-8 text file", err.getvalue())
+            urlopen.assert_not_called()
 
 
 if __name__ == "__main__":
