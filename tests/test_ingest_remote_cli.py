@@ -16,10 +16,10 @@ _spec.loader.exec_module(ingest_remote)
 
 
 class TestIngestRemoteCli(unittest.TestCase):
-    def _run(self, argv, side_effect=None):
+    def _run(self, argv, side_effect=None, env=None):
         stderr = io.StringIO()
         with mock.patch("sys.argv", ["ingest_remote.py", *argv]), \
-                mock.patch.dict(os.environ, {"ADMIN_TOKEN": "t"}), \
+                mock.patch.dict(os.environ, {"ADMIN_TOKEN": "t", **(env or {})}), \
                 mock.patch.object(ingest_remote, "_ingest_one") as ingest, \
                 contextlib.redirect_stderr(stderr), contextlib.redirect_stdout(io.StringIO()):
             ingest.return_value = {"chunks_created": 1, "document_ids": ["doc_x"]}
@@ -85,6 +85,35 @@ class TestIngestRemoteCli(unittest.TestCase):
             self.assertEqual(code, 1)
             self.assertIn("latin1.txt: not a UTF-8 text file", err.getvalue())
             urlopen.assert_not_called()
+
+    def test_blank_base_url_env_falls_back_to_default(self) -> None:
+        with tempfile.TemporaryDirectory() as tmp:
+            path = Path(tmp, "one.md")
+            path.write_text("# One\n", encoding="utf-8")
+            for raw in ("", "   "):
+                with self.subTest(raw=raw):
+                    code, _, ingest = self._run(["--file", str(path)], env={"RAG_BASE_URL": raw})
+                    self.assertEqual(code, 0)
+                    self.assertEqual(ingest.call_args.args[0], ingest_remote.DEFAULT_BASE_URL)
+
+    def test_base_url_is_stripped(self) -> None:
+        with tempfile.TemporaryDirectory() as tmp:
+            path = Path(tmp, "one.md")
+            path.write_text("# One\n", encoding="utf-8")
+            code, _, ingest = self._run(["--file", str(path), "--base-url", " https://rag.example.com/\n"])
+            self.assertEqual(code, 0)
+            self.assertEqual(ingest.call_args.args[0], "https://rag.example.com/")
+
+    def test_invalid_base_url_rejected_before_any_upload(self) -> None:
+        with tempfile.TemporaryDirectory() as tmp:
+            path = Path(tmp, "one.md")
+            path.write_text("# One\n", encoding="utf-8")
+            for bad in ("rag.example.com", "ftp://rag.example.com", "https://"):
+                with self.subTest(bad=bad):
+                    code, err, ingest = self._run(["--file", str(path), "--base-url", bad])
+                    self.assertEqual(code, 2)
+                    self.assertIn("--base-url must be an http:// or https:// URL", err)
+                    ingest.assert_not_called()
 
 
 class TestDeriveDocIdAndTitle(unittest.TestCase):

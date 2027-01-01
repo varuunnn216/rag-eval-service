@@ -23,6 +23,9 @@ import sys
 import urllib.error
 import urllib.request
 from pathlib import Path
+from urllib.parse import urlsplit
+
+DEFAULT_BASE_URL = "http://127.0.0.1:8000"
 
 
 def _derive_doc_id(path: Path) -> str:
@@ -98,7 +101,8 @@ def main() -> int:
     )
     parser.add_argument(
         "--base-url",
-        default=os.environ.get("RAG_BASE_URL", "http://127.0.0.1:8000"),
+        # A blank RAG_BASE_URL (e.g. left empty in a .env) means the default.
+        default=(os.environ.get("RAG_BASE_URL") or "").strip() or DEFAULT_BASE_URL,
         help="Target service base URL (default: $RAG_BASE_URL or http://127.0.0.1:8000)",
     )
     parser.add_argument("--file", type=Path, help="Single .md or .txt file to ingest")
@@ -108,6 +112,13 @@ def main() -> int:
     parser.add_argument("--source", help="Optional explicit source label (only with --file)")
     args = parser.parse_args()
 
+    args.base_url = args.base_url.strip()
+    parts = urlsplit(args.base_url)
+    if parts.scheme not in {"http", "https"} or not parts.netloc:
+        parser.error(
+            f"--base-url must be an http:// or https:// URL such as {DEFAULT_BASE_URL}, "
+            f"got {args.base_url!r}"
+        )
     if bool(args.file) == bool(args.dir):
         parser.error("Provide exactly one of --file or --dir")
     if args.dir:
