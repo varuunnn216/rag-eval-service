@@ -245,6 +245,7 @@ def delete_document_post_endpoint(document_id: str, request: Request, response: 
 def search_endpoint(payload: SearchRequest, request: Request, response: Response) -> SearchResponse:
     """Execute dense, sparse, or hybrid (RRF) search with optional cross-encoder reranking."""
     visitor_sid = _resolve_visitor_session(request, response)
+    keyword_only: List[str] = []
     results, latency_ms = retrieve_candidates(
         query=payload.query,
         mode=payload.mode,
@@ -255,6 +256,7 @@ def search_endpoint(payload: SearchRequest, request: Request, response: Response
         min_sparse_score=payload.min_sparse_score,
         session_id=visitor_sid,
         scope_mode=payload.scope_mode,
+        keyword_only_out=keyword_only,
     )
     return SearchResponse(
         query=payload.query,
@@ -262,6 +264,7 @@ def search_endpoint(payload: SearchRequest, request: Request, response: Response
         use_reranker=payload.use_reranker,
         results=results,
         latency_ms=latency_ms,
+        keyword_only=bool(keyword_only),
     )
 
 

@@ -36,7 +36,8 @@ _SPARSE_STOPWORDS: Set[str] = {
     "won", "would", "wouldn", "y", "you", "your", "yours", "yourself", "yourselves",
 }
 
-_in_memory_cache: Optional[List[Tuple[RetrievedChunk, List[float]]]] = None
+# Each chunk with its vector, or None when its text couldn't be embedded (keyword search only).
+_in_memory_cache: Optional[List[Tuple[RetrievedChunk, Optional[List[float]]]]] = None
 _extra_ingested_docs: List[Any] = []
 _deleted_doc_ids: Set[str] = set()
 _doc_session_map: Dict[str, Optional[str]] = {}
@@ -222,7 +223,7 @@ def dense_search(
             1.0 - (c.embedding <=> %s) AS dense_score
         FROM chunks c
         JOIN documents d ON d.id = c.document_id
-        WHERE {' AND '.join(where_parts)}
+        WHERE c.embedding IS NOT NULL AND {' AND '.join(where_parts)}
         ORDER BY c.embedding <=> %s ASC, c.id ASC
         LIMIT %s
         """,
@@ -324,8 +325,12 @@ def sparse_search(
     return results
 
 
-def _get_in_memory_corpus_index() -> List[Tuple[RetrievedChunk, List[float]]]:
-    """Build or return an in-memory index of the bundled corpus when PostgreSQL is not active."""
+def _get_in_memory_corpus_index() -> List[Tuple[RetrievedChunk, Optional[List[float]]]]:
+    """
+    Build or return an in-memory index of the bundled corpus when PostgreSQL is not active.
+    With a real API key the corpus uses its saved vectors, so a cold start makes no embedding
+    requests for it; only visitor uploads are sent to Gemini.
+    """
     global _in_memory_cache, _doc_session_map, _doc_expires_map
     if _in_memory_cache is not None:
         return _in_memory_cache
@@ -368,7 +373,7 @@ def _get_in_memory_corpus_index() -> List[Tuple[RetrievedChunk, List[float]]]:
     ]
     vectors = embedder.embed_documents(texts)
 
-    entries: List[Tuple[RetrievedChunk, List[float]]] = []
+    entries: List[Tuple[RetrievedChunk, Optional[List[float]]]] = []
     for c, vec in zip(raw_chunks, vectors):
         doc = docs_by_id[c.document_id]
         rc = RetrievedChunk(
@@ -402,6 +407,8 @@ def _in_memory_dense_search(
         if not _is_doc_visible_in_session(base_chunk.document_id, session_id, scope_mode):
             continue
         if allowed_docs and base_chunk.document_id not in allowed_docs:
+            continue
+        if vec is None:  # couldn't be embedded: found by keyword search only
             continue
         cos_sim = cosine_similarity(query_embedding, vec)
         scored.append((cos_sim, base_chunk))
@@ -579,82 +586,26 @@ def _single_query_candidates(
     session_id: Optional[str] = None,
     scope_mode: str = "all",
     strict: bool = False,
+    keyword_only_out: Optional[List[str]] = None,
 ) -> List[RetrievedChunk]:
     """
     Run dense, sparse, or hybrid retrieval for a single query string.
     `strict` raises on a database or embedding failure instead of using the in-memory index.
+    If the query can't be embedded (outside strict mode), it is searched by keywords only and
+    appended to `keyword_only_out`.
     """
-    try:
-        with get_db_connection() as conn:
-            if mode == "dense":
-                q_vec = embedder.embed_query(query)
-                return dense_search(
-                    conn, q_vec, limit=pool_size, document_ids=clean_doc_ids,
-                    session_id=session_id, scope_mode=scope_mode,
-                )
-            if mode == "sparse":
-                return sparse_search(
-                    conn,
-                    query,
-                    limit=pool_size,
-                    document_ids=clean_doc_ids,
-                    min_sparse_score=min_sparse_score,
-                    session_id=session_id,
-                    scope_mode=scope_mode,
-                )
-            q_vec = embedder.embed_query(query)
-            dense_list = dense_search(
-                conn, q_vec, limit=pool_size, document_ids=clean_doc_ids,
-                session_id=session_id, scope_mode=scope_mode,
-            )
-            sparse_list = sparse_search(
-                conn,
-                query,
-                limit=pool_size,
-                document_ids=clean_doc_ids,
-                min_sparse_score=min_sparse_score,
-                session_id=session_id,
-                scope_mode=scope_mode,
-            )
-            return reciprocal_rank_fusion(
-                dense_results=dense_list,
-                sparse_results=sparse_list,
-                k=settings.rrf_k,
-                dense_weight=settings.dense_weight,
-                sparse_weight=settings.sparse_weight,
-                top_n=pool_size,
-            )
-    except Exception:
-        if strict:
-            raise
-        if mode == "dense":
-            q_vec = embedder.embed_query(query)
-            return _in_memory_dense_search(
-                q_vec, limit=pool_size, document_ids=clean_doc_ids,
-                session_id=session_id, scope_mode=scope_mode,
-            )
-        if mode == "sparse":
-            return _in_memory_sparse_search(
-                query,
-                limit=pool_size,
-                document_ids=clean_doc_ids,
-                min_sparse_score=min_sparse_score,
-                session_id=session_id,
-                scope_mode=scope_mode,
-            )
+    scope = dict(document_ids=clean_doc_ids, session_id=session_id, scope_mode=scope_mode)
+    q_vec: Optional[List[float]] = None
+    if mode != "sparse":
         q_vec = embedder.embed_query(query)
-        dense_list = _in_memory_dense_search(
-            q_vec, limit=pool_size, document_ids=clean_doc_ids,
-            session_id=session_id, scope_mode=scope_mode,
-        )
-        sparse_list = _in_memory_sparse_search(
-            query,
-            limit=pool_size,
-            document_ids=clean_doc_ids,
-            min_sparse_score=min_sparse_score,
-            session_id=session_id,
-            scope_mode=scope_mode,
-        )
+        if q_vec is None and keyword_only_out is not None:
+            keyword_only_out.append(query)
+
+    def fuse(dense_list: List[RetrievedChunk], sparse_list: List[RetrievedChunk]) -> List[RetrievedChunk]:
+        if mode == "dense":
+            return dense_list if q_vec is not None else sparse_list
+        if mode == "sparse" or q_vec is None:
+            return sparse_list
         return reciprocal_rank_fusion(
             dense_results=dense_list,
             sparse_results=sparse_list,
@@ -663,6 +614,26 @@ def _single_query_candidates(
             sparse_weight=settings.sparse_weight,
             top_n=pool_size,
         )
+
+    need_dense = q_vec is not None
+    need_sparse = mode != "dense" or q_vec is None
+    try:
+        with get_db_connection() as conn:
+            dense_list = dense_search(conn, q_vec, limit=pool_size, **scope) if need_dense else []
+            sparse_list = (
+                sparse_search(conn, query, limit=pool_size, min_sparse_score=min_sparse_score, **scope)
+                if need_sparse else []
+            )
+            return fuse(dense_list, sparse_list)
+    except Exception:
+        if strict:
+            raise
+        dense_list = _in_memory_dense_search(q_vec, limit=pool_size, **scope) if need_dense else []
+        sparse_list = (
+            _in_memory_sparse_search(query, limit=pool_size, min_sparse_score=min_sparse_score, **scope)
+            if need_sparse else []
+        )
+        return fuse(dense_list, sparse_list)
 
 
 def _merge_expanded_candidates_rrf(
@@ -717,13 +688,15 @@ def retrieve_candidates_with_timing(
     reranker: Optional[str] = None,
     reranker_used_out: Optional[List[str]] = None,
     strict: bool = False,
+    keyword_only_out: Optional[List[str]] = None,
 ) -> Tuple[List[RetrievedChunk], float, float]:
     """
     Execute retrieval in `dense`, `sparse`, or `hybrid` (RRF) mode, with optional
     query expansion and cross-encoder reranking over the candidate pool.
     Returns `(top_k_chunks, retrieval_latency_ms, rerank_latency_ms)`.
     `reranker` and `reranker_used_out` are passed to `rerank_chunks`; `strict` raises on
-    a database or embedding failure.
+    a database or embedding failure. `keyword_only_out` receives each query (the question or
+    a rewrite) that couldn't be embedded and was searched by keywords only.
     """
     from app.retrieval.query_expansion import expand_query
 
@@ -743,6 +716,7 @@ def retrieve_candidates_with_timing(
             _single_query_candidates(
                 q_str, mode, pool_size, embedder, clean_doc_ids, min_sparse_score, settings,
                 session_id=session_id, scope_mode=scope_mode, strict=strict,
+                keyword_only_out=keyword_only_out,
             )
             for q_str in [query, *rewrites]
         ]
@@ -753,6 +727,7 @@ def retrieve_candidates_with_timing(
         candidates = _single_query_candidates(
             query, mode, pool_size, embedder, clean_doc_ids, min_sparse_score, settings,
             session_id=session_id, scope_mode=scope_mode, strict=strict,
+            keyword_only_out=keyword_only_out,
         )
 
     retrieval_ms = round((time.perf_counter() - t0) * 1000.0, 2)
@@ -784,6 +759,7 @@ def retrieve_candidates(
     min_sparse_score: Optional[float] = None,
     session_id: Optional[str] = None,
     scope_mode: str = "all",
+    keyword_only_out: Optional[List[str]] = None,
 ) -> Tuple[List[RetrievedChunk], float]:
     """
     Execute retrieval in `dense`, `sparse`, or `hybrid` (RRF) mode, with optional
@@ -800,5 +776,6 @@ def retrieve_candidates(
         min_sparse_score=min_sparse_score,
         session_id=session_id,
         scope_mode=scope_mode,
+        keyword_only_out=keyword_only_out,
     )
     return results, round(retrieval_ms + rerank_ms, 2)

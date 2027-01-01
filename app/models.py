@@ -31,7 +31,8 @@ def get_schema_sql(embedding_dim: int = 768) -> str:
         session_id TEXT NULL,
         expires_at TIMESTAMPTZ NULL,
         metadata JSONB NOT NULL DEFAULT '{{}}'::jsonb,
-        embedding vector({embedding_dim}) NOT NULL,
+        -- NULL when Gemini couldn't embed the chunk: it is then found by keyword search only.
+        embedding vector({embedding_dim}) NULL,
         tsv tsvector GENERATED ALWAYS AS (
             setweight(to_tsvector('english', coalesce(heading, '')), 'A') ||
             setweight(to_tsvector('english', coalesce(content, '')), 'B')
@@ -41,6 +42,7 @@ def get_schema_sql(embedding_dim: int = 768) -> str:
 
     ALTER TABLE chunks ADD COLUMN IF NOT EXISTS session_id TEXT NULL;
     ALTER TABLE chunks ADD COLUMN IF NOT EXISTS expires_at TIMESTAMPTZ NULL;
+    ALTER TABLE chunks ALTER COLUMN embedding DROP NOT NULL;
 
     CREATE INDEX IF NOT EXISTS idx_documents_session_id
         ON documents (session_id);

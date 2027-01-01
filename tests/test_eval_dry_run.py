@@ -86,17 +86,18 @@ class NoHiddenEmbeddingTests(unittest.TestCase):
             self.assertGreater(len(load_golden_questions()), 0)
         index.assert_not_called()
 
-    def test_strict_mode_does_not_reuse_offline_fallbacks(self) -> None:
+    def test_failures_are_not_cached_so_strict_mode_asks_again(self) -> None:
         with mock.patch.object(
             embedder, "get_settings", return_value=Settings(gemini_api_key=FAKE_KEY)
         ), mock.patch.dict(os.environ, {"DISABLE_GEMINI_EMBEDDINGS": "0"}), mock.patch.dict(
             embedder._EMBEDDING_CACHE, {}, clear=True
-        ), mock.patch.object(embedder, "_FALLBACK_KEYS", set()), mock.patch(
+        ), mock.patch(
             "google.genai.Client", side_effect=RuntimeError("down")
         ), mock.patch.object(embedder.urllib.request, "urlopen", side_effect=OSError("down")):
             with self.assertLogs("app.ingestion.embedder", level="WARNING"):
-                EmbeddingService().embed_documents(["d"])
-                EmbeddingService().embed_query("q")
+                self.assertEqual(EmbeddingService().embed_documents(["d"]), [None])
+                self.assertIsNone(EmbeddingService().embed_query("q"))
+            self.assertEqual(embedder._EMBEDDING_CACHE, {})
             strict = EmbeddingService(strict=True)
             real = lambda texts, _task: [[1.0] for _ in texts]
             with mock.patch.object(strict, "_embed_strict", side_effect=real) as request:
@@ -104,7 +105,6 @@ class NoHiddenEmbeddingTests(unittest.TestCase):
                 self.assertEqual(strict.embed_query("q"), [1.0])
                 strict.embed_query("q")
             self.assertEqual(request.call_count, 2)
-
 
 if __name__ == "__main__":
     unittest.main()

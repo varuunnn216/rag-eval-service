@@ -198,7 +198,7 @@ def ingest_documents(
                             c_sid,
                             c_exp,
                             json.dumps(chunk.metadata),
-                            np.array(vec, dtype=np.float32),
+                            None if vec is None else np.array(vec, dtype=np.float32),
                         ),
                     )
     except Exception:
@@ -222,10 +222,12 @@ def ingest_documents(
     if session_id and documents:
         suggestions = _generate_sandbox_suggestions(documents[0].title, all_chunks)
 
+    keyword_only_chunks = sum(1 for vec in embeddings if vec is None)
     logger.info(
-        "Ingested %d documents (%d chunks) (sandbox=%s).",
+        "Ingested %d documents (%d chunks, %d keyword search only) (sandbox=%s).",
         len(documents),
         len(all_chunks),
+        keyword_only_chunks,
         bool(session_id),
     )
     return IngestResponse(
@@ -233,6 +235,7 @@ def ingest_documents(
         chunks_created=len(all_chunks),
         document_ids=doc_ids,
         suggested_questions=suggestions,
+        keyword_only_chunks=keyword_only_chunks,
     )
 
 

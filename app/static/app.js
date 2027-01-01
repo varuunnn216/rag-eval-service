@@ -1107,6 +1107,7 @@ function setPlaygroundLoadingState(isLoading) {
   ["ask-inline-loading", "answer-loading", "citations-loading", "chunks-loading", "metrics-loading"].forEach((id) => show($(id), isLoading));
   if (isLoading) {
     show($("answer-empty"), false);
+    show($("answer-keyword-only"), false);
     setStatus("Working…");
   }
 }
@@ -1147,6 +1148,8 @@ function renderAnswerSection(data) {
   const abstainBox = $("answer-abstain-box");
   const answerBox = $("answer-output");
   [emptyBox, errorBox, abstainBox, answerBox].forEach((el) => show(el, false));
+  // Embedding the question failed (e.g. Gemini's rate limit), so only keyword search ran.
+  show($("answer-keyword-only"), Boolean(data.effective_settings && data.effective_settings.keyword_only));
 
   $("copy-answer-btn").disabled = false;
   $("copy-json-btn").disabled = false;
@@ -2182,6 +2185,9 @@ function initCorpusControls() {
       progLabel.textContent = `Indexed ${data.chunks_created} passages.`;
       feedback.className = "ingest-feedback is-success";
       feedback.textContent = `Indexed ${data.documents_ingested} document as ${data.chunks_created} passages: ${data.document_ids.join(", ")}`;
+      if (Number(data.keyword_only_chunks) > 0) {
+        feedback.textContent += `. Keyword search only for ${data.keyword_only_chunks} of them: they couldn’t be turned into vectors just now.`;
+      }
       feedback.hidden = false;
       showToast(`Indexed the document (${data.chunks_created} passages).`, "success");
 

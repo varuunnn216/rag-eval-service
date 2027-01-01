@@ -116,8 +116,9 @@ class StrictModeTests(unittest.TestCase):
                 strict.embed_query("q")
             with self.assertRaises(EmbeddingError):
                 strict.embed_documents(["d"])
+            # Outside strict mode: keyword search only (None), never an offline vector.
             with self.assertLogs("app.ingestion.embedder", level="WARNING"):
-                self.assertEqual(len(EmbeddingService().embed_query("q")), settings.embedding_dim)
+                self.assertIsNone(EmbeddingService().embed_query("q"))
 
     def test_database_failure_stops_only_in_strict_mode(self) -> None:
         with mock.patch.object(hybrid, "get_db_connection", side_effect=RuntimeError("no db")):

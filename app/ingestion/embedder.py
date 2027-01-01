@@ -6,7 +6,8 @@ import logging
 import math
 import re
 import urllib.request
-from typing import Dict, List, Set, Tuple
+from pathlib import Path
+from typing import Any, Dict, List, Optional, Tuple
 
 from app.config import env_flag, get_settings
 from app.retry import EVAL_TRIES, call_with_retries
@@ -104,31 +105,95 @@ class EmbeddingError(RuntimeError):
 
 
 EMBED_BATCH_SIZE = 50
+DOCUMENT_TASK = "RETRIEVAL_DOCUMENT"
+QUERY_TASK = "RETRIEVAL_QUERY"
 
-# Failed Gemini calls answered with offline embeddings since this process started.
-_fallback_count = 0
+# Gemini requests that failed outside strict mode since this process started. Each one left a
+# query or an upload to keyword search; none was replaced with an offline vector.
+_failed_requests = 0
+
+
+def text_key(text: str) -> str:
+    """Key of a saved vector: the SHA-256 of the exact text that was embedded."""
+    return hashlib.sha256(text.encode("utf-8")).hexdigest()
+
+
+def saved_vectors_path() -> Path:
+    return get_settings().project_root / "data" / "corpus_embeddings.npz"
+
+
+# (path, modification time) -> (model, dim, {text_key: vector}); loaded once per file version.
+_saved_vectors: Dict[Tuple[str, float], Tuple[str, int, Dict[str, List[float]]]] = {}
+
+
+def load_saved_vectors(path: Optional[Path] = None) -> Tuple[str, int, Dict[str, List[float]]]:
+    """
+    Read the corpus vectors saved by `scripts/embed_corpus.py`: (model, dimension, vectors by
+    text key). A missing or unreadable file gives no vectors. Never unpickles anything.
+    """
+    path = path or saved_vectors_path()
+    try:
+        stamp = (str(path), path.stat().st_mtime)
+    except OSError:
+        return "", 0, {}
+    if stamp not in _saved_vectors:
+        try:
+            import numpy as np
+
+            with np.load(path, allow_pickle=False) as data:
+                model, dim = str(data["model"]), int(data["dim"])
+                keys, vectors = data["keys"], data["vectors"]
+                if vectors.shape != (len(keys), dim):
+                    raise ValueError(f"vectors have shape {vectors.shape}, expected ({len(keys)}, {dim})")
+                by_key = {str(k): _normalize_vector(v.astype(float).tolist()) for k, v in zip(keys, vectors)}
+        except Exception as exc:
+            logger.warning("Saved corpus vectors in %s can't be read (%s); ignoring them.", path, exc)
+            model, dim, by_key = "", 0, {}
+        _saved_vectors.clear()
+        _saved_vectors[stamp] = (model, dim, by_key)
+    return _saved_vectors[stamp]
 
 
 def embedding_label() -> str:
-    """Name the embeddings this process has been using, including any silent fallbacks."""
+    """Name the embeddings this process has been using, including any failed requests."""
     service = EmbeddingService()
     if not service._has_real_api_key():
         return "offline-hash"
-    if _fallback_count:
-        return f"{service.model} (fell back to offline-hash {_fallback_count} times)"
+    if _failed_requests:
+        return f"{service.model} (keyword search only after {_failed_requests} failed requests)"
     return service.model
 
 
+def embedding_status() -> Dict[str, Any]:
+    """What /health reports about embeddings: the model, and where the corpus vectors come from."""
+    service = EmbeddingService()
+    if not service._has_real_api_key():
+        return {"model": "offline-hash", "corpus_vectors": "offline-hash", "saved_vectors": 0, "failed_requests": 0}
+    saved = service._saved()
+    return {
+        "model": service.model,
+        "corpus_vectors": "saved" if saved else "computed at start-up",
+        "saved_vectors": len(saved),
+        "failed_requests": _failed_requests,
+    }
+
+
+# Real Gemini vectors only: a failure is never stored, so the next request tries again.
 _EMBEDDING_CACHE: Dict[Tuple[str, int, str, str], List[float]] = {}
-# Cache keys that hold an offline fallback, which strict mode must not reuse.
-_FALLBACK_KEYS: Set[Tuple[str, int, str, str]] = set()
 
 
 class EmbeddingService:
     """
-    Generates L2-normalized document and query embeddings using Gemini API with offline fallback.
-    With `strict=True` a 429 or 503 is retried, and any other failure raises `EmbeddingError`
-    instead of falling back.
+    L2-normalized document and query embeddings from Gemini.
+
+    - Without a real API key every vector is an offline hash vector, so documents and queries
+      always match each other.
+    - With a real key, documents whose exact text was saved by `scripts/embed_corpus.py` use the
+      saved vector and make no request. Anything else is sent to Gemini once; if that fails, the
+      result is None and the text is searched by keywords only. Real and offline vectors are
+      never mixed.
+    - `strict=True` (evaluation runs) never uses the saved vectors, retries a 429 or 503, and
+      raises `EmbeddingError` on any other failure.
     """
 
     def __init__(self, strict: bool = False) -> None:
@@ -142,6 +207,16 @@ class EmbeddingService:
             return False
         key = (self.settings.gemini_api_key or "").strip()
         return bool(key and key != "your_gemini_api_key_here")
+
+    def _saved(self) -> Dict[str, List[float]]:
+        """Saved corpus vectors, if they were made with this model and dimension."""
+        model, dim, vectors = load_saved_vectors()
+        if vectors and (model, dim) != (self.model, self.dim):
+            logger.warning(
+                "Saved corpus vectors are for %s/%d, not %s/%d; ignoring them.", model, dim, self.model, self.dim
+            )
+            return {}
+        return vectors
 
     def _rest_embed_batch(self, texts: List[str], task_type: str) -> List[List[float]]:
         """Call Gemini REST batchEmbedContents directly without requiring google-genai."""
@@ -167,32 +242,8 @@ class EmbeddingService:
             data = json.loads(resp.read().decode("utf-8"))
         return [_normalize_vector(list(emb["values"])) for emb in data["embeddings"]]
 
-    def _rest_embed_single(self, text: str, task_type: str) -> List[float]:
-        """Call Gemini REST embedContent directly without requiring google-genai."""
-        url = f"https://generativelanguage.googleapis.com/v1beta/models/{self.model}:embedContent"
-        payload = {
-            "model": f"models/{self.model}",
-            "content": {"parts": [{"text": text}]},
-            "taskType": task_type,
-            "outputDimensionality": self.dim,
-        }
-        req = urllib.request.Request(
-            url,
-            data=json.dumps(payload).encode("utf-8"),
-            headers={
-                "Content-Type": "application/json",
-                "x-goog-api-key": self.settings.gemini_api_key,
-            },
-        )
-        with urllib.request.urlopen(req, timeout=15) as resp:
-            data = json.loads(resp.read().decode("utf-8"))
-        return _normalize_vector(list(data["embedding"]["values"]))
-
-    def _is_cached(self, key: Tuple[str, int, str, str]) -> bool:
-        return key in _EMBEDDING_CACHE and not (self.strict and key in _FALLBACK_KEYS)
-
-    def _embed_strict(self, texts: List[str], task_type: str) -> List[List[float]]:
-        """One Gemini request for `texts`: retried if Gemini is busy, never replaced by a fallback."""
+    def _request(self, texts: List[str], task_type: str, tries: int) -> List[List[float]]:
+        """One Gemini request for `texts`, tried up to `tries` times on 429 or 503. Raises `EmbeddingError`."""
         try:
             from google import genai
             from google.genai import types
@@ -212,110 +263,70 @@ class EmbeddingService:
                 return self._rest_embed_batch(texts, task_type)
 
         try:
-            vectors = call_with_retries(request, EVAL_TRIES)
+            vectors = call_with_retries(request, tries)
         except Exception as exc:
             raise EmbeddingError(f"Gemini embeddings failed ({task_type}): {exc}") from exc
         if len(vectors) != len(texts):
             raise EmbeddingError(f"Gemini returned {len(vectors)} embeddings for {len(texts)} texts.")
         return vectors
 
-    def embed_documents(self, texts: List[str], batch_size: int = EMBED_BATCH_SIZE) -> List[List[float]]:
-        """Embed a batch of document chunks for indexing (L2-normalized)."""
-        global _fallback_count
+    def _embed_strict(self, texts: List[str], task_type: str) -> List[List[float]]:
+        """One Gemini request for `texts`: retried if Gemini is busy, never replaced by a fallback."""
+        return self._request(texts, task_type, EVAL_TRIES)
+
+    def _embed_live(self, texts: List[str], task_type: str) -> Optional[List[List[float]]]:
+        """One Gemini request for `texts`, not retried; None if it fails, so nothing waits."""
+        global _failed_requests
+        try:
+            return self._request(texts, task_type, 1)
+        except EmbeddingError as exc:
+            _failed_requests += 1
+            logger.warning("%s Using keyword search only for these %d text(s).", exc, len(texts))
+            return None
+
+    def embed_documents(
+        self, texts: List[str], batch_size: int = EMBED_BATCH_SIZE
+    ) -> List[Optional[List[float]]]:
+        """
+        Embed document chunks for indexing (L2-normalized). Outside strict mode a chunk whose
+        request failed gets None: keyword search only, never an offline vector.
+        """
         if not texts:
             return []
 
         if not self._has_real_api_key():
             return [_deterministic_feature_embedding(t, self.dim) for t in texts]
 
-        missing_indices = [
-            idx
-            for idx, txt in enumerate(texts)
-            if not self._is_cached((self.model, self.dim, "RETRIEVAL_DOCUMENT", txt))
-        ]
-        if self.strict:
-            for start in range(0, len(missing_indices), batch_size):
-                batch = [texts[idx] for idx in missing_indices[start : start + batch_size]]
-                for txt, vec in zip(batch, self._embed_strict(batch, "RETRIEVAL_DOCUMENT")):
-                    key = (self.model, self.dim, "RETRIEVAL_DOCUMENT", txt)
-                    _EMBEDDING_CACHE[key] = vec
-                    _FALLBACK_KEYS.discard(key)
-        elif missing_indices:
-            missing_texts = [texts[idx] for idx in missing_indices]
-            computed: List[List[float]] = []
-            try:
-                from google import genai
-                from google.genai import types
+        def cache_key(text: str) -> Tuple[str, int, str, str]:
+            return (self.model, self.dim, DOCUMENT_TASK, text)
 
-                client = genai.Client(api_key=self.settings.gemini_api_key)
-                for start in range(0, len(missing_texts), batch_size):
-                    batch = missing_texts[start : start + batch_size]
-                    response = client.models.embed_content(
-                        model=self.model,
-                        contents=batch,
-                        config=types.EmbedContentConfig(
-                            task_type="RETRIEVAL_DOCUMENT",
-                            output_dimensionality=self.dim,
-                        ),
-                    )
-                    for emb in response.embeddings:
-                        computed.append(_normalize_vector(list(emb.values)))
-            except Exception:
-                try:
-                    for start in range(0, len(missing_texts), batch_size):
-                        batch = missing_texts[start : start + batch_size]
-                        computed.extend(self._rest_embed_batch(batch, "RETRIEVAL_DOCUMENT"))
-                except Exception as exc:
-                    _fallback_count += 1
-                    logger.warning("Gemini embed_documents failed (%s); using deterministic fallback.", exc)
-                    computed = [_deterministic_feature_embedding(t, self.dim) for t in missing_texts]
-                    _FALLBACK_KEYS.update(
-                        (self.model, self.dim, "RETRIEVAL_DOCUMENT", t) for t in missing_texts
-                    )
+        saved = {} if self.strict else self._saved()
+        missing = list(dict.fromkeys(
+            t for t in texts if cache_key(t) not in _EMBEDDING_CACHE and text_key(t) not in saved
+        ))
+        for start in range(0, len(missing), batch_size):
+            batch = missing[start : start + batch_size]
+            if self.strict:
+                vectors: Optional[List[List[float]]] = self._embed_strict(batch, DOCUMENT_TASK)
+            else:
+                vectors = self._embed_live(batch, DOCUMENT_TASK)
+            for text, vec in zip(batch, vectors or []):
+                _EMBEDDING_CACHE[cache_key(text)] = vec
 
-            for txt, vec in zip(missing_texts, computed):
-                _EMBEDDING_CACHE[(self.model, self.dim, "RETRIEVAL_DOCUMENT", txt)] = vec
+        return [_EMBEDDING_CACHE.get(cache_key(t)) or saved.get(text_key(t)) for t in texts]
 
-        return [_EMBEDDING_CACHE[(self.model, self.dim, "RETRIEVAL_DOCUMENT", txt)] for txt in texts]
-
-    def embed_query(self, query: str) -> List[float]:
-        """Embed a single search query (L2-normalized)."""
-        global _fallback_count
+    def embed_query(self, query: str) -> Optional[List[float]]:
+        """
+        Embed a search query (L2-normalized). Outside strict mode a failed request gives None,
+        meaning keyword search only for this query; the failure isn't cached.
+        """
         if not self._has_real_api_key():
             return _deterministic_feature_embedding(query, self.dim)
 
-        cache_key = (self.model, self.dim, "RETRIEVAL_QUERY", query)
-        if self._is_cached(cache_key):
-            return _EMBEDDING_CACHE[cache_key]
-
-        if self.strict:
-            _EMBEDDING_CACHE[cache_key] = self._embed_strict([query], "RETRIEVAL_QUERY")[0]
-            _FALLBACK_KEYS.discard(cache_key)
-            return _EMBEDDING_CACHE[cache_key]
-
-        vec: List[float]
-        try:
-            from google import genai
-            from google.genai import types
-
-            client = genai.Client(api_key=self.settings.gemini_api_key)
-            response = client.models.embed_content(
-                model=self.model,
-                contents=query,
-                config=types.EmbedContentConfig(
-                    task_type="RETRIEVAL_QUERY",
-                    output_dimensionality=self.dim,
-                ),
-            )
-            vec = _normalize_vector(list(response.embeddings[0].values))
-        except Exception:
-            try:
-                vec = self._rest_embed_single(query, "RETRIEVAL_QUERY")
-            except Exception as exc:
-                _fallback_count += 1
-                logger.warning("Gemini embed_query failed (%s); using deterministic fallback.", exc)
-                vec = _deterministic_feature_embedding(query, self.dim)
-                _FALLBACK_KEYS.add(cache_key)
-
-        _EMBEDDING_CACHE[cache_key] = vec
-        return vec
+        key = (self.model, self.dim, QUERY_TASK, query)
+        if key not in _EMBEDDING_CACHE:
+            vectors = self._embed_strict([query], QUERY_TASK) if self.strict else self._embed_live([query], QUERY_TASK)
+            if vectors is None:
+                return None
+            _EMBEDDING_CACHE[key] = vectors[0]
+        return _EMBEDDING_CACHE[key]

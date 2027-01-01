@@ -821,6 +821,7 @@ def answer_question(
     settings = get_settings()
     expanded_queries: List[str] = []
     rerankers_used: List[str] = []
+    keyword_only: List[str] = []
     raw_chunks, retrieval_ms, rerank_ms = retrieve_candidates_with_timing(
         query=request.question,
         mode=request.mode,
@@ -835,6 +836,7 @@ def answer_question(
         reranker=reranker,
         reranker_used_out=rerankers_used,
         strict=strict,
+        keyword_only_out=keyword_only,
     )
 
     annotated_chunks, selected_chunks, abstain_pre_llm = select_context_chunks(
@@ -850,6 +852,8 @@ def answer_question(
         "candidate_pool": max(request.top_k, request.candidate_pool),
         "use_reranker": request.use_reranker,
         "reranker_used": rerankers_used[0] if rerankers_used else "none",
+        # True when the question (or a rewrite) couldn't be embedded and was searched by keywords only.
+        "keyword_only": bool(keyword_only),
         "query_expansion": request.query_expansion,
         "document_ids": request.document_ids or [],
         "rerank_min_score": (

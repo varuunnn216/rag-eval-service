@@ -6,7 +6,7 @@ from typing import Dict, List
 
 from app.config import get_settings
 from app.db import init_db
-from app.ingestion.chunker import ChunkData, chunk_document
+from app.ingestion.chunker import ChunkData, chunk_document, format_contextual_chunk_text
 from app.ingestion.service import ingest_documents
 from app.schemas import DocumentInput, IngestResponse
 
@@ -100,6 +100,26 @@ def preview_corpus_chunks() -> List[ChunkData]:
             )
         )
     return all_chunks
+
+
+def corpus_embedding_texts() -> List[str]:
+    """
+    The exact text embedded for every corpus chunk, in corpus order, as ingestion and the
+    in-memory index build it. `scripts/embed_corpus.py` saves one vector per text.
+    """
+    settings = get_settings()
+    texts: List[str] = []
+    for doc in load_corpus_documents():
+        for chunk in chunk_document(
+            document_id=doc.id,
+            content=doc.content,
+            max_tokens=settings.chunk_size_tokens,
+            overlap_tokens=settings.chunk_overlap_tokens,
+            base_metadata=doc.metadata,
+            min_chunk_tokens=settings.min_chunk_tokens,
+        ):
+            texts.append(format_contextual_chunk_text(doc.title, chunk.heading, chunk.content, linearize=True))
+    return texts
 
 
 def seed_corpus(strict: bool = False) -> IngestResponse:

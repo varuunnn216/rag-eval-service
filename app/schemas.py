@@ -119,6 +119,10 @@ try:
         chunks_created: int
         document_ids: List[str]
         suggested_questions: List[str] = Field(default_factory=list)
+        keyword_only_chunks: int = Field(
+            default=0,
+            description="Chunks that couldn't be embedded, so are found by keyword search only",
+        )
 
     class RetrievedChunk(_BaseSchema):
         """A retrieved chunk with dense, sparse, RRF, reranker, and selection metadata."""
@@ -169,6 +173,10 @@ try:
         use_reranker: bool
         results: List[RetrievedChunk]
         latency_ms: float
+        keyword_only: bool = Field(
+            default=False,
+            description="True when the query couldn't be embedded, so only keyword search ran",
+        )
 
     class Citation(_BaseSchema):
         """A claim-level verified inline citation referencing a selected chunk."""
@@ -299,6 +307,7 @@ except ImportError:
         chunks_created: int
         document_ids: List[str]
         suggested_questions: List[str] = field(default_factory=list)
+        keyword_only_chunks: int = 0
 
     @dataclass
     class RetrievedChunk(_FallbackSchema):  # type: ignore[no-redef]
@@ -341,6 +350,7 @@ except ImportError:
         use_reranker: bool
         results: List[RetrievedChunk]
         latency_ms: float
+        keyword_only: bool = False
 
     @dataclass
     class Citation(_FallbackSchema):  # type: ignore[no-redef]
