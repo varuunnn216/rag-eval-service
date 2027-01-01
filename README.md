@@ -47,10 +47,35 @@ flowchart LR
 
 ## Results
 
+### With Gemini
+
+Gemini (`gemini-3.5-flash-lite`) wrote every answer, using hybrid search with the cross-encoder reranker on PostgreSQL. A second call to the same model judged each answer against the expected answer. Full details: [`eval/reports/latest_eval_report_gemini.md`](eval/reports/latest_eval_report_gemini.md).
+
+| Measure | Result |
+| :--- | :---: |
+| Answerable questions judged correct (72-question set) | **55/59 (93.2%)** |
+| The same, after review by hand | **53/59 (89.8%)** |
+| Unanswerable questions refused | **13/13 (100%)** |
+| Agreement with a second judge (`gemini-3.6-flash`) on a fixed random sample | 13/16 (81.3%) |
+| Hard questions, development set (single pass) | 7/11 (63.6%) |
+| Hard questions, held-out set (single pass) | 4/11 (36.4%) |
+
+- **The review** lowered q07, q43 and q54 from correct to partial: each leaves out part of what the question asks. It raised q61 from partial to correct: the question asks what to do, and the answer says it. The 4 answers the judge didn't count as correct were q27 and q61 (partial) and q50 and q52 (wrong). Both wrong ones were refusals: no passage reached the minimum rerank score, so no answer was written.
+- **The second judge** ([`eval/reports/judge_spot_check.json`](eval/reports/judge_spot_check.json)) re-graded 16 verdicts chosen at random. It disagreed on 3, each by one step: q07 (partial, not correct), q27 (wrong, not partial) and q61 (correct, not partial). Two of the three agree with the review.
+- **The hard questions** ([`eval/hard_questions_dev.json`](eval/hard_questions_dev.json), [`eval/hard_questions_held_out.json`](eval/hard_questions_held_out.json)) need two documents, or are only partly covered by them. Every wrong verdict was a refusal. The held-out set is kept for the final check of each version and is never used for tuning.
+
+**Limits of these numbers**
+
+- The corpus is small: 11 documents, 71 chunks.
+- The same model writes the answers and judges them. The spot check with a second model is only 16 verdicts.
+- These scores used PostgreSQL with pgvector and the cross-encoder reranker. The live demo doesn't use either: it runs an in-memory index and a word-overlap scorer, so its answers can differ.
+
+### Offline stand-in (no model)
+
 > **The answer scores below do not come from Gemini.** The evaluation used an *extractive stand-in*: a function that copies matching sentences out of the retrieved text. This affects Answer Accuracy, Faithfulness, Citation Recall and Abstention Acc.
 >
 > - **Faithfulness of 100% means very little here.** It counts word overlap, and copied sentences overlap almost by definition. That average also counted every refusal as 100%, including 6 of the 59 answerable questions that were wrongly refused in the last row.
-> - **Real Gemini scores have not been measured yet.** They will replace these numbers.
+> - **The real Gemini scores are in the section above.**
 > - **The search scores (Recall, MRR, NDCG) did not use Gemini embeddings.** Re-running the same code with Gemini switched off gives exactly the same dense, sparse and hybrid rankings for all 72 questions, so the run had silently fallen back to the offline word-hash embeddings.
 > - **The last row is not a cross-encoder result.** The report called it one, but 55 of its 72 rankings are identical to the word-overlap scorer's. The run did not record what reranked the others.
 
@@ -96,7 +121,7 @@ Set `GEMINI_API_KEY` in `.env`, keep `USE_EMBEDDED_PG=true`, then:
 python3 -m uvicorn app.main:app --port 8000
 ```
 
-Startup embeds the sample documents, and opening the page asks one example question, so both use a few Gemini calls. The first question can be slow while the cross-encoder downloads.
+The sample documents use the vectors saved in `data/corpus_embeddings.npz`, so startup sends no embedding requests for them; opening the page asks one example question, which uses a few Gemini calls. If Gemini can't embed a question or an upload, that one is searched by keywords only and the Ask page says so. After changing a corpus document, run `python -m scripts.embed_corpus` to save new vectors. The first question can be slow while the cross-encoder downloads.
 
 To use Docker Postgres instead of the embedded one, run `docker compose up -d` and set `DATABASE_URL=postgresql://rag_user:rag_password@localhost:5432/rag_db` in `.env`.
 
@@ -141,7 +166,7 @@ In a Gemini run, a second model (`gemini-3.6-flash`, or `--judge-model`) judges 
 Gemini answers and judge replies are cached in `eval/.cache/` (not committed), so a run that stopped partway or is repeated only pays for what is new. Changing the model, system prompt, temperature, token limit or prompt asks Gemini again; so does `--no-cache`. Embedding and Gemini-reranker calls are not cached between runs.
 
 ## Limitations and what I would do next
-- **Multi-hop accuracy (37.4%, measured with the extractive stand-in):** The real figure with Gemini is unknown. Single-pass retrieval may struggle on questions requiring synthesis across distant sections; adding iterative query decomposition or parent-document expansion would improve multi-hop synthesis.
+- **Questions that need two documents, or that the documents only partly answer:** With Gemini, all 11 multi-hop questions in the 72-question set were judged correct, but the harder sets score 7/11 (development) and 4/11 (held-out). Single-pass retrieval often misses the second document, and the model refuses partly answerable questions instead of answering the covered part. Iterative query decomposition would be the next thing to try.
 - **Reranking latency (747 ms):** Reranking added ~740 ms per query in the published run. That run mixed rerankers without recording which, so the cause needs measuring again.
 
 ## Contributing
