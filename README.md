@@ -54,14 +54,14 @@ Gemini (`gemini-3.5-flash-lite`) wrote every answer, using hybrid search with th
 | Measure | Result |
 | :--- | :---: |
 | Answerable questions judged correct (72-question set) | **55/59 (93.2%)** |
-| The same, after review by hand | **53/59 (89.8%)** |
+| The same, after reviewing the verdicts | **53/59 (89.8%)** |
 | Unanswerable questions refused | **13/13 (100%)** |
-| Agreement with a second judge (`gemini-3.6-flash`) on a fixed random sample | 13/16 (81.3%) |
+| Agreement with a second judge (`gemini-3.6-flash`) on 16 sampled verdicts | 13/16 (81.3%) |
 | Hard questions, development set (single pass) | 7/11 (63.6%) |
 | Hard questions, held-out set (single pass) | 4/11 (36.4%) |
 
 - **The review** lowered q07, q43 and q54 from correct to partial: each leaves out part of what the question asks. It raised q61 from partial to correct: the question asks what to do, and the answer says it. The 4 answers the judge didn't count as correct were q27 and q61 (partial) and q50 and q52 (wrong). Both wrong ones were refusals: no passage reached the minimum rerank score, so no answer was written.
-- **The second judge** ([`eval/reports/judge_spot_check.json`](eval/reports/judge_spot_check.json)) re-graded 16 verdicts chosen at random. It disagreed on 3, each by one step: q07 (partial, not correct), q27 (wrong, not partial) and q61 (correct, not partial). Two of the three agree with the review.
+- **The second judge** ([`eval/reports/judge_spot_check.json`](eval/reports/judge_spot_check.json)) re-graded 16 verdicts: both partial ones and 14 chosen at random. It disagreed on 3, each by one step: q07 (partial, not correct), q27 (wrong, not partial) and q61 (correct, not partial). Two of the three agree with the review.
 - **The hard questions** ([`eval/hard_questions_dev.json`](eval/hard_questions_dev.json), [`eval/hard_questions_held_out.json`](eval/hard_questions_held_out.json)) need two documents, or are only partly covered by them. Every wrong verdict was a refusal. The held-out set is kept for the final check of each version and is never used for tuning.
 
 **Limits of these numbers**
@@ -121,7 +121,7 @@ Set `GEMINI_API_KEY` in `.env`, keep `USE_EMBEDDED_PG=true`, then:
 python3 -m uvicorn app.main:app --port 8000
 ```
 
-The sample documents use the vectors saved in `data/corpus_embeddings.npz`, so startup sends no embedding requests for them; opening the page asks one example question, which uses a few Gemini calls. If Gemini can't embed a question or an upload, that one is searched by keywords only and the Ask page says so. After changing a corpus document, run `python -m scripts.embed_corpus` to save new vectors. The first question can be slow while the cross-encoder downloads.
+The sample documents use the vectors saved in `data/corpus_embeddings.npz`, so startup sends no embedding requests for them. If Gemini can't embed a question or an upload, that one is searched by keywords only and the Ask page says so. After changing a corpus document, run `python -m scripts.embed_corpus` to save new vectors. The first question can be slow while the cross-encoder downloads.
 
 To use Docker Postgres instead of the embedded one, run `docker compose up -d` and set `DATABASE_URL=postgresql://rag_user:rag_password@localhost:5432/rag_db` in `.env`.
 
