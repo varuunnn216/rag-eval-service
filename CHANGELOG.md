@@ -3,6 +3,7 @@
 All notable documentation and repository updates to `rag-eval-service` are documented in this file.
 
 ## Unreleased
+- On wide screens the home page's interactive sample now sits beside the headline instead of below it.
 - Redesigned the whole frontend (`app/static`): answers sit beside their sources, citations highlight the supporting sentence, refusals explain why, and every percentage on the evaluation tab shows its count. Inline click handlers blocked by the security policy are gone, and no page scrolls sideways from 320px to 1920px.
 - Responses over 1 KB are gzip-compressed, which makes the evaluation report much smaller to download. Streamed answers are not compressed.
 - `python -m eval.runner --question-file eval/hard_questions_dev.json` runs the questions in a file and writes `<file name>_eval_report*`, leaving the 72-question report alone. Reports now list, per question, the chunk ids sent to the model and whether every expected chunk was among them.
