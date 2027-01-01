@@ -87,5 +87,22 @@ class TestIngestRemoteCli(unittest.TestCase):
             urlopen.assert_not_called()
 
 
+class TestDeriveDocIdAndTitle(unittest.TestCase):
+    def test_doc_id_from_file_name(self) -> None:
+        self.assertEqual(ingest_remote._derive_doc_id(Path("My Notes (v2).md")), "doc_my_notes_v2")
+        self.assertEqual(ingest_remote._derive_doc_id(Path("doc_alpha.md")), "doc_alpha")
+
+    def test_doc_id_rejects_name_without_usable_characters(self) -> None:
+        for name in ("!!!.md", "___.txt", "éé.md"):
+            with self.subTest(name=name):
+                with self.assertRaisesRegex(ValueError, "pass --doc-id"):
+                    ingest_remote._derive_doc_id(Path(name))
+
+    def test_title_skips_blank_heading(self) -> None:
+        self.assertEqual(ingest_remote._derive_title("# \n\n# Real title\n", "f"), "Real title")
+        self.assertEqual(ingest_remote._derive_title("#   \nbody\n", "my-file_name"), "My File Name")
+        self.assertEqual(ingest_remote._derive_title("## Sub\n# Top\n", "f"), "Top")
+
+
 if __name__ == "__main__":
     unittest.main()

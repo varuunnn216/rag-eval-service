@@ -27,6 +27,11 @@ from pathlib import Path
 
 def _derive_doc_id(path: Path) -> str:
     stem = re.sub(r"[^a-zA-Z0-9_-]+", "_", path.stem).strip("_").lower()
+    if not stem:
+        raise ValueError(
+            f"cannot derive a document ID from the file name {path.name!r}; "
+            "rename the file or pass --doc-id"
+        )
     if stem.startswith("doc_"):
         return stem
     return f"doc_{stem}"
@@ -35,7 +40,8 @@ def _derive_doc_id(path: Path) -> str:
 def _derive_title(content: str, fallback: str) -> str:
     for line in content.splitlines():
         stripped = line.strip()
-        if stripped.startswith("# "):
+        # Skip an empty "# " heading rather than sending a blank title.
+        if stripped.startswith("# ") and stripped[2:].strip():
             return stripped[2:].strip()
     return fallback.replace("_", " ").replace("-", " ").title()
 

@@ -3,6 +3,7 @@
 All notable documentation and repository updates to `rag-eval-service` are documented in this file.
 
 ## Unreleased
+- `scripts/ingest_remote.py` skips an empty `# ` heading when picking a title (falling back to the next heading or the file name), and refuses a file name with no usable characters (e.g. `!!!.md`) with a hint to pass `--doc-id`, instead of sending a blank title or the ID `doc_`.
 - `scripts/ingest_remote.py` now stops with `could not ingest <file>: <reason>` and how many files got in when an upload fails or a file isn't UTF-8, instead of a Python traceback.
 - On wide screens the home page's interactive sample now sits beside the headline instead of below it.
 - Redesigned the whole frontend (`app/static`): answers sit beside their sources, citations highlight the supporting sentence, refusals explain why, and every percentage on the evaluation tab shows its count. Inline click handlers blocked by the security policy are gone, and no page scrolls sideways from 320px to 1920px.
