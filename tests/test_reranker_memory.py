@@ -56,7 +56,10 @@ class DeviceTests(unittest.TestCase):
             self.addCleanup(patcher.stop)
 
     def load(self, env: dict) -> mock.Mock:
-        with mock.patch.dict("os.environ", env), mock.patch("sentence_transformers.CrossEncoder") as cls:
+        # A stand-in module, so this also runs where sentence-transformers isn't installed (CI).
+        cls = mock.Mock()
+        library = mock.Mock(CrossEncoder=cls)
+        with mock.patch.dict("os.environ", env), mock.patch.dict("sys.modules", {"sentence_transformers": library}):
             cls.return_value.device = env.get("RERANKER_DEVICE") or "mps"
             reranker._get_cross_encoder("m")
         return cls
