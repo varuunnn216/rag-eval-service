@@ -23,10 +23,18 @@ import sys
 import urllib.error
 import urllib.request
 from pathlib import Path
+from urllib.parse import urlsplit
+
+DEFAULT_BASE_URL = "http://127.0.0.1:8000"
 
 
 def _derive_doc_id(path: Path) -> str:
     stem = re.sub(r"[^a-zA-Z0-9_-]+", "_", path.stem).strip("_").lower()
+    if not stem:
+        raise ValueError(
+            f"cannot derive a document ID from the file name {path.name!r}; "
+            "rename the file or pass --doc-id"
+        )
     if stem.startswith("doc_"):
         return stem
     return f"doc_{stem}"
@@ -35,7 +43,8 @@ def _derive_doc_id(path: Path) -> str:
 def _derive_title(content: str, fallback: str) -> str:
     for line in content.splitlines():
         stripped = line.strip()
-        if stripped.startswith("# "):
+        # Skip an empty "# " heading rather than sending a blank title.
+        if stripped.startswith("# ") and stripped[2:].strip():
             return stripped[2:].strip()
     return fallback.replace("_", " ").replace("-", " ").title()
 
@@ -92,7 +101,8 @@ def main() -> int:
     )
     parser.add_argument(
         "--base-url",
-        default=os.environ.get("RAG_BASE_URL", "http://127.0.0.1:8000"),
+        # A blank RAG_BASE_URL (e.g. left empty in a .env) means the default.
+        default=(os.environ.get("RAG_BASE_URL") or "").strip() or DEFAULT_BASE_URL,
         help="Target service base URL (default: $RAG_BASE_URL or http://127.0.0.1:8000)",
     )
     parser.add_argument("--file", type=Path, help="Single .md or .txt file to ingest")
@@ -102,6 +112,13 @@ def main() -> int:
     parser.add_argument("--source", help="Optional explicit source label (only with --file)")
     args = parser.parse_args()
 
+    args.base_url = args.base_url.strip()
+    parts = urlsplit(args.base_url)
+    if parts.scheme not in {"http", "https"} or not parts.netloc:
+        parser.error(
+            f"--base-url must be an http:// or https:// URL such as {DEFAULT_BASE_URL}, "
+            f"got {args.base_url!r}"
+        )
     if bool(args.file) == bool(args.dir):
         parser.error("Provide exactly one of --file or --dir")
     if args.dir:
@@ -138,15 +155,31 @@ def main() -> int:
             return 1
 
     total_chunks = 0
-    for fpath in files:
-        result = _ingest_one(
-            args.base_url,
-            admin_token,
-            fpath,
-            doc_id=args.doc_id,
-            title=args.title,
-            source=args.source,
-        )
+    for done, fpath in enumerate(files):
+        try:
+            result = _ingest_one(
+                args.base_url,
+                admin_token,
+                fpath,
+                doc_id=args.doc_id,
+                title=args.title,
+                source=args.source,
+            )
+        except UnicodeDecodeError:
+            result = None
+            reason = "not a UTF-8 text file"
+        except (RuntimeError, ValueError) as exc:
+            result = None
+            reason = str(exc)
+        if result is None:
+            # Stop at the first failure: the rest would most likely fail the same way
+            # (bad token, service down), and the summary says which files are in.
+            print(f"Error: could not ingest {fpath}: {reason}", file=sys.stderr)
+            print(
+                f"Stopped after {done} of {len(files)} file(s) ({total_chunks} chunk(s) created).",
+                file=sys.stderr,
+            )
+            return 1
         chunks = int(result.get("chunks_created", 0))
         total_chunks += chunks
         doc_ids = ", ".join(result.get("document_ids", []))
