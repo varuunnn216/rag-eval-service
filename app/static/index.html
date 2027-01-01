@@ -66,8 +66,9 @@
       </section>
 
       <section class="home-section" aria-labelledby="how-title">
-        <h2 id="how-title" class="section-title">What happens when you ask</h2>
+        <h2 id="how-title" class="section-title">How it works</h2>
         <ol class="steps">
+          <li class="steps__item"><h3 class="steps__name">Index</h3><p>Each document is split at its headings into passages, stored with an embedding and a keyword index.</p></li>
           <li class="steps__item"><h3 class="steps__name">Search two ways</h3><p>Meaning-based (vector) search and keyword search run together, and their rankings are merged with Reciprocal Rank Fusion. Keywords catch IDs and error codes; vectors catch paraphrases.</p></li>
           <li class="steps__item"><h3 class="steps__name">Rerank and filter</h3><p>A cross-encoder re-scores every candidate. Passages below the minimum score are dropped. If even the best one is below it, nothing goes to the model.</p></li>
           <li class="steps__item"><h3 class="steps__name">Answer and check</h3><p>The model answers only from the passages it was given. Each sentence is matched to the sentence in the passage that supports it, and weak matches are flagged.</p></li>
@@ -272,7 +273,7 @@
                 <div class="meter__track"><span class="meter__fill" id="abstain-meter-fill"></span><span class="meter__floor" id="abstain-meter-floor"></span></div>
                 <div class="meter__labels"><span id="abstain-meter-best">best 0.00</span><span id="abstain-meter-floor-label">floor 0.25</span></div>
               </div>
-              <p class="refusal__msg">The model’s reply: <q id="abstain-message-text">I don’t have enough information in the provided documents.</q></p>
+              <p class="refusal__msg"><span id="abstain-message-label">Reply shown:</span> <q id="abstain-message-text">I don’t have enough information in the provided documents.</q></p>
               <button type="button" id="show-abstain-chunks-btn" class="btn btn--quiet">Show the passages it found</button>
             </div>
 
@@ -355,7 +356,7 @@
         </div>
       </div>
 
-      <div id="eval-benchmark-view" role="tabpanel" aria-labelledby="eval-subtab-benchmark">
+      <div id="eval-benchmark-view" role="tabpanel" aria-labelledby="eval-subtab-benchmark" data-pending>
         <p class="view-head__lede" id="eval-subtitle-text">Retrieval and answer quality across the approved test questions and four retrieval setups.</p>
         <div class="eval-meta" id="eval-dataset-badge"></div>
 
@@ -385,7 +386,7 @@
           </div>
         </div>
 
-        <div id="eval-loading" class="skeleton" hidden><span class="skeleton__block"></span></div>
+        <div id="eval-loading" class="skeleton" aria-label="Loading the report"><span class="skeleton__block"></span><span class="skeleton__block"></span></div>
         <div id="eval-error" class="notice notice--danger" role="alert" hidden></div>
         <div id="eval-report-warning" class="notice notice--warn" role="note" hidden><strong>These are not real model scores.</strong> <span></span></div>
         <div id="eval-config-missing" class="notice" role="status" hidden></div>
@@ -431,7 +432,7 @@
           </section>
         </div>
 
-        <details class="disclosure disclosure--block" id="failed-questions-section" open>
+        <details class="disclosure disclosure--block" id="failed-questions-section">
           <summary class="disclosure__summary">
             <span class="disclosure__title">Questions that missed <span id="failed-questions-count" class="count-tag">0</span></span>
             <span class="disclosure__meta" id="failed-config-label">Hybrid (RRF) + rerank</span>
@@ -470,6 +471,7 @@
               <tbody id="questions-tbody"></tbody>
             </table>
           </div>
+          <button type="button" class="btn btn--ghost" id="questions-show-all-btn" hidden>Show all questions</button>
         </section>
       </div>
 
@@ -556,16 +558,16 @@
             <input type="search" id="doc-search-input" class="input" placeholder="Title, ID or source…" autocomplete="off" />
           </label>
 
-          <div id="docs-loading" class="skeleton" hidden><span class="skeleton__block"></span></div>
           <div id="docs-error" class="notice notice--danger" role="alert" hidden></div>
 
-          <section id="sandbox-docs-section" class="doc-group" aria-labelledby="sandbox-docs-title">
+          <section id="sandbox-docs-section" class="doc-group" aria-labelledby="sandbox-docs-title" hidden>
             <h2 id="sandbox-docs-title" class="doc-group__title">Your documents <span class="doc-group__note">Private to this browser, deleted after 24 hours</span></h2>
             <ul id="sandbox-documents-list" class="doc-list"></ul>
           </section>
 
           <section id="sample-docs-section" class="doc-group" aria-labelledby="sample-docs-title">
             <h2 id="sample-docs-title" class="doc-group__title">Sample library</h2>
+            <div id="docs-loading" class="skeleton" aria-label="Loading documents"><span class="skeleton__block"></span><span class="skeleton__block"></span><span class="skeleton__block"></span></div>
             <ul id="documents-list" class="doc-list"></ul>
           </section>
         </div>

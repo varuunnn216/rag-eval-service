@@ -435,6 +435,7 @@ const ROUTES = { "": "tab-home", ask: "tab-playground", evaluate: "tab-eval", do
 const PANEL_TO_HASH = { "tab-home": "", "tab-playground": "ask", "tab-eval": "evaluate", "tab-corpus": "documents" };
 const loadedOnce = { eval: false };
 let currentPanelId = "tab-home";
+let booted = false;
 
 function panelFromHash() {
   const key = decodeURIComponent(window.location.hash.replace(/^#/, "")).toLowerCase();
@@ -458,7 +459,7 @@ function showPanel(panelId, { focus = false } = {}) {
   const titles = { "tab-home": "RAG Workbench", "tab-playground": "Ask · RAG Workbench", "tab-eval": "Evaluation · RAG Workbench", "tab-corpus": "Documents · RAG Workbench" };
   document.title = titles[target.id] || "RAG Workbench";
 
-  if (changed && !prefersReducedMotion()) {
+  if (changed && booted && !prefersReducedMotion()) {
     target.classList.remove("is-entering");
     void target.offsetWidth;
     target.classList.add("is-entering");
@@ -491,6 +492,7 @@ function switchToTab(tabId) {
 function initTabs() {
   window.addEventListener("hashchange", () => showPanel(panelFromHash(), { focus: true }));
   showPanel(panelFromHash());
+  booted = true;
 }
 
 function shortModelName(fullId) {
@@ -1002,10 +1004,6 @@ function renderSectionError(el, friendlyTitle, err, retryFn = () => runAskQuery(
   el.hidden = false;
 }
 
-window.retryAskQuery = function () {
-  runAskQuery();
-};
-
 async function runAskQuery() {
   const payload = buildAskPayload();
   if (!payload.question) {
@@ -1183,6 +1181,7 @@ function renderAnswerSection(data) {
       reasonText = `The model read the ${usedChunks.length} passage${usedChunks.length === 1 ? "" : "s"} it was given and found nothing that answers the question, so it didn’t guess.`;
     }
     $("abstain-reason-detail").textContent = reasonText;
+    $("abstain-message-label").textContent = byThreshold ? "Reply shown:" : "The model’s reply:";
     const meter = $("abstain-meter");
     if (byThreshold && chunks.length) {
       meter.hidden = false;
@@ -1486,7 +1485,6 @@ function toggleChunkText(contentId, btnEl) {
   btnEl.textContent = state.expanded ? "Show less" : "Show full text";
   btnEl.setAttribute("aria-expanded", String(state.expanded));
 }
-window.toggleChunkText = toggleChunkText;
 
 function renderMetricsSection(data) {
   const retMs = Number(data.retrieval_latency_ms || 0);
@@ -1519,10 +1517,6 @@ function renderMetricsSection(data) {
   show($("fallback-used-row"), fb);
 }
 
-window.highlightCitation = function (num) {
-  const marker = document.querySelector(`#answer-output .cite[data-cite="${num}"]`);
-  if (marker) activateCitation(marker);
-};
 
 /* =====================================================================
    AGENT TRACE (component; shown only in the local preview with sample data)
@@ -1734,6 +1728,11 @@ function initEvalControls() {
   updateEvalRunButtonLabels();
   $("eval-category-filter").addEventListener("change", () => currentEvalReport && renderQuestionsTable(currentEvalReport));
   $("eval-search-filter").addEventListener("input", () => currentEvalReport && renderQuestionsTable(currentEvalReport));
+  $("questions-show-all-btn").addEventListener("click", () => {
+    showAllQuestions = true;
+    if (currentEvalReport) renderQuestionsTable(currentEvalReport);
+    $("questions-tbody").rows[QUESTION_ROWS]?.querySelector("button")?.focus();
+  });
   $("run-selected-eval-btn").addEventListener("click", () => triggerEvaluationRun(selectEl.value));
   $("run-eval-btn").addEventListener("click", () => triggerEvaluationRun(null));
 
@@ -1891,6 +1890,7 @@ function kpi(name, value, count, note) {
 }
 
 function renderEvalDashboard(report) {
+  $("eval-benchmark-view").removeAttribute("data-pending");
   const warningEl = $("eval-report-warning");
   if (warningEl) {
     const warning = evalReportWarning(report);
@@ -1924,7 +1924,7 @@ function renderEvalDashboard(report) {
   ].join("");
   const wrong = activeRun.wrong_refusals ?? (c.has ? c.wrongRefusals : null);
   $("eval-answer-kpis").innerHTML = [
-    kpi("Answer accuracy", pct(m.answer_accuracy), c.has ? `${of(c.correct, c.total)} questions` : `${totalQs} questions`, "covered every key fact (average shown)"),
+    kpi("Answer accuracy", pct(m.answer_accuracy), c.has ? `${of(c.correct, c.total)} fully correct` : `${totalQs} questions`, "average share of key facts covered; fully correct means every fact"),
     kpi("Faithfulness", fmtPct(m.faithfulness), `${activeRun.answered_questions ?? c.answered} answers`, "word overlap with the cited passages"),
     kpi("Citation recall", pct(m.citation_recall), c.has ? `${of(c.citedAll, c.answerableAnswered)} answers` : "", "cited every gold passage"),
     kpi("Abstention", pct(m.abstention_accuracy), c.has ? `${of(c.trapsRefused, c.traps)} refused` : `${trapQs} questions`, wrong != null ? `of the questions with no answer; ${wrong} of ${ansQs} answerable were wrongly refused` : "of the questions with no answer"),
@@ -1934,7 +1934,7 @@ function renderEvalDashboard(report) {
   const qSetLabel = { golden_only: "golden only", golden_and_synthetic: "golden + synthetic", synthetic_only: "synthetic only", one_document: "one document" }[report.question_set] || report.question_set || "golden only";
   const totalQ = report.dataset_size || (activeRun.questions || []).length;
   const synCount = report.synthetic_count || 0;
-  badgeEl.innerHTML = `<span>${totalQ} approved questions, ${escapeHtml(qSetLabel)}</span>${synCount > 0 ? `<span class="tag">${synCount} synthetic</span>` : `<span class="tag tag--golden">Golden only</span>`}`;
+  badgeEl.innerHTML = `<span>${totalQ} approved questions</span><span class="tag ${synCount > 0 ? "" : "tag--golden"}">${escapeHtml(qSetLabel)}${synCount > 0 ? `, ${synCount} synthetic` : ""}</span>`;
 
   const breakdown = (entries, groupKey, label) => {
     const qs = activeRun.questions || [];
@@ -1994,6 +1994,9 @@ function renderFailedQuestionsSection(activeRun, selectedKey) {
     .join("");
 }
 
+const QUESTION_ROWS = 20;
+let showAllQuestions = false;
+
 function renderQuestionsTable(report) {
   const selectedKey = $("ablation-config-select").value;
   const activeRun = (report.ablation_runs || {})[selectedKey];
@@ -2009,12 +2012,17 @@ function renderQuestionsTable(report) {
     }
     return true;
   });
-  $("questions-count-note").textContent = `Showing ${filtered.length} of ${all.length} questions.`;
+  const capped = !showAllQuestions && !textFilter && catFilter === "all" && filtered.length > QUESTION_ROWS;
+  const shown = capped ? filtered.slice(0, QUESTION_ROWS) : filtered;
+  $("questions-count-note").textContent = `Showing ${shown.length} of ${all.length} questions.`;
+  const moreBtn = $("questions-show-all-btn");
+  moreBtn.hidden = !capped;
+  moreBtn.textContent = `Show all ${filtered.length} questions`;
   if (!filtered.length) {
     $("questions-tbody").innerHTML = `<tr><td colspan="9" class="empty-row">No questions match. Clear the search or pick “All categories”.</td></tr>`;
     return;
   }
-  $("questions-tbody").innerHTML = filtered
+  $("questions-tbody").innerHTML = shown
     .map((q) => {
       const exp = (q.expected_chunk_ids || []).length
         ? q.expected_chunk_ids.map((id) => `<code>${escapeHtml(id)}</code>`).join("<br>")
