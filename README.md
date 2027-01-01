@@ -68,7 +68,7 @@ Gemini (`gemini-3.5-flash-lite`) wrote every answer, using hybrid search with th
 
 - The corpus is small: 11 documents, 71 chunks.
 - The same model writes the answers and judges them. The spot check with a second model is only 16 verdicts.
-- These scores used PostgreSQL with pgvector and the cross-encoder reranker. The live demo doesn't use either: it runs an in-memory index and a word-overlap scorer, so its answers can differ.
+- These scores used PostgreSQL with pgvector and the cross-encoder reranker. The live demo doesn't use either: it runs an in-memory index and reranks with Gemini (or a word-overlap scorer if that call fails), so its answers can differ.
 
 ### Offline stand-in (no model)
 

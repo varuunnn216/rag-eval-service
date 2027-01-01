@@ -72,7 +72,7 @@
         <ol class="steps">
           <li class="steps__item"><h3 class="steps__name">Index</h3><p>Each document is split at its headings into passages, stored with an embedding and a keyword index.</p></li>
           <li class="steps__item"><h3 class="steps__name">Search two ways</h3><p>Meaning-based (vector) search and keyword search run together, and their rankings are merged with Reciprocal Rank Fusion. Keywords catch IDs and error codes; vectors catch paraphrases.</p></li>
-          <li class="steps__item"><h3 class="steps__name">Rerank and filter</h3><p>A reranker re-scores every candidate: a cross-encoder model where one is installed, otherwise a word-overlap scorer. Passages below the minimum score are dropped. If even the best one is below it, nothing goes to the model.</p></li>
+          <li class="steps__item"><h3 class="steps__name">Rerank and filter</h3><p>A reranker re-scores every candidate: a cross-encoder model where one is installed, otherwise Gemini, with a word-overlap scorer as the backup. Passages below the minimum score are dropped. If even the best one is below it, nothing goes to the model.</p></li>
           <li class="steps__item"><h3 class="steps__name">Answer and check</h3><p>The model answers only from the passages it was given. Each sentence is matched to the sentence in the passage that supports it, and weak matches are flagged.</p></li>
           <li class="steps__item"><h3 class="steps__name">Measure</h3><p>A benchmark compares four retrieval setups on recall, ranking, answer accuracy, faithfulness, citation recall and refusals, including questions with no answer in the documents.</p></li>
         </ol>

@@ -81,7 +81,7 @@ class PageTextTests(unittest.TestCase):
         footer = re.search(r'<p class="site-footer__stack"[^>]*>(.*?)</p>', self.html).group(1)
         self.assertNotRegex(footer, r"(?i)postgres|pgvector|cross-encoder")
         self.assertNotIn("A cross-encoder re-scores every candidate", self.html)
-        self.assertIn("otherwise a word-overlap scorer", self.html)
+        self.assertIn("otherwise Gemini, with a word-overlap scorer as the backup", self.html)
 
     def test_footer_and_settings_are_filled_from_health(self) -> None:
         for element_id in ("site-footer-stack", "search-backend-helper", "embeddings-helper", "reranker-model-helper"):
