@@ -3,6 +3,8 @@
 All notable documentation and repository updates to `rag-eval-service` are documented in this file.
 
 ## Unreleased
+- Redesigned the whole frontend (`app/static`): answers sit beside their sources, citations highlight the supporting sentence, refusals explain why, and every percentage on the evaluation tab shows its count. Inline click handlers blocked by the security policy are gone, and no page scrolls sideways from 320px to 1920px.
+- Responses over 1 KB are gzip-compressed, which makes the evaluation report much smaller to download. Streamed answers are not compressed.
 - `python -m eval.runner --question-file eval/hard_questions_dev.json` runs the questions in a file and writes `<file name>_eval_report*`, leaving the 72-question report alone. Reports now list, per question, the chunk ids sent to the model and whether every expected chunk was among them.
 - The hard questions are split into `eval/hard_questions_dev.json` and `eval/hard_questions_held_out.json` (11 each, same mix); held-out questions must never be used to tune the agent.
 - Questions the documents only partly cover are judged with their own rule: correct if the answer gives the covered part and says the rest isn't in the documents, partial if it doesn't mention what is missing, wrong if it refuses or invents the missing part. Prompts for every other question are unchanged, so cached verdicts stay valid. `python -m eval.judge_check --partly-answerable` checks the rule on 4 made-up answers.
