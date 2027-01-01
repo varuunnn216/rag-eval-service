@@ -168,13 +168,18 @@ def embedding_status() -> Dict[str, Any]:
     """What /health reports about embeddings: the model, and where the corpus vectors come from."""
     service = EmbeddingService()
     if not service._has_real_api_key():
-        return {"model": "offline-hash", "corpus_vectors": "offline-hash", "saved_vectors": 0, "failed_requests": 0}
+        return {"model": "offline-hash", "corpus_vectors": "offline-hash", "saved_vectors": 0,
+                "failed_requests": 0, "label": "Offline hash vectors (no API key)"}
     saved = service._saved()
+    label = f"{service.model}, " + ("corpus vectors saved in advance" if saved else "corpus embedded at start-up")
+    if _failed_requests:
+        label += f"; {_failed_requests} failed request(s) fell back to keyword search"
     return {
         "model": service.model,
         "corpus_vectors": "saved" if saved else "computed at start-up",
         "saved_vectors": len(saved),
         "failed_requests": _failed_requests,
+        "label": label,
     }
 
 

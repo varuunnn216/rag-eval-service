@@ -233,6 +233,29 @@ def ensure_reranker_available(name: str) -> None:
         )
 
 
+def reranker_status() -> Dict[str, str]:
+    """
+    The reranker a search would use now, for /health. Loads nothing and makes no API call:
+    an installed cross-encoder that hasn't been loaded yet is reported as the one to be used.
+    """
+    import importlib.util
+
+    settings = get_settings()
+    cross_encoder_possible = _cross_encoder_instance is not None or (
+        not _cross_encoder_failed
+        and not env_flag("DISABLE_NEURAL_RERANKER")
+        and importlib.util.find_spec("sentence_transformers") is not None
+    )
+    if cross_encoder_possible:
+        return {"name": "cross-encoder", "model": settings.reranker_model,
+                "label": f"Cross-encoder ({settings.reranker_model})"}
+    if _gemini_reranker_key(settings) is not None:
+        model = getattr(settings, "generation_model", "gemini-3.5-flash-lite")
+        return {"name": "gemini", "model": model,
+                "label": f"Gemini relevance scores ({model}), word-overlap scorer if a call fails"}
+    return {"name": "lexical", "model": "word-overlap scorer", "label": "Word-overlap scorer"}
+
+
 def _sigmoid(x: float) -> float:
     if x >= 0:
         z = math.exp(-x)

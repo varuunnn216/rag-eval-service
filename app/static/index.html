@@ -72,7 +72,7 @@
         <ol class="steps">
           <li class="steps__item"><h3 class="steps__name">Index</h3><p>Each document is split at its headings into passages, stored with an embedding and a keyword index.</p></li>
           <li class="steps__item"><h3 class="steps__name">Search two ways</h3><p>Meaning-based (vector) search and keyword search run together, and their rankings are merged with Reciprocal Rank Fusion. Keywords catch IDs and error codes; vectors catch paraphrases.</p></li>
-          <li class="steps__item"><h3 class="steps__name">Rerank and filter</h3><p>A cross-encoder re-scores every candidate. Passages below the minimum score are dropped. If even the best one is below it, nothing goes to the model.</p></li>
+          <li class="steps__item"><h3 class="steps__name">Rerank and filter</h3><p>A reranker re-scores every candidate: a cross-encoder model where one is installed, otherwise a word-overlap scorer. Passages below the minimum score are dropped. If even the best one is below it, nothing goes to the model.</p></li>
           <li class="steps__item"><h3 class="steps__name">Answer and check</h3><p>The model answers only from the passages it was given. Each sentence is matched to the sentence in the passage that supports it, and weak matches are flagged.</p></li>
           <li class="steps__item"><h3 class="steps__name">Measure</h3><p>A benchmark compares four retrieval setups on recall, ranking, answer accuracy, faithfulness, citation recall and refusals, including questions with no answer in the documents.</p></li>
         </ol>
@@ -150,16 +150,17 @@
                 <div class="setting__head"><label for="mode-select" class="setting__label">Retrieval mode</label><span class="mod-tag" id="diff-mode" hidden>Changed</span></div>
                 <select id="mode-select" class="select">
                   <option value="hybrid" selected>Hybrid (vector + keyword)</option>
-                  <option value="dense">Vector only (pgvector)</option>
-                  <option value="sparse">Keyword only (tsvector)</option>
+                  <option value="dense">Vector only</option>
+                  <option value="sparse">Keyword only</option>
                 </select>
-                <p class="setting__help">Hybrid merges pgvector cosine search and PostgreSQL full-text search with Reciprocal Rank Fusion (k=60).</p>
+                <p class="setting__help">Hybrid merges vector (cosine) search and keyword search with Reciprocal Rank Fusion (k=60).</p>
+                <p class="setting__help">Search runs on: <span id="search-backend-helper">checking…</span>. Embeddings: <span id="embeddings-helper" class="mono">checking…</span>.</p>
               </div>
 
               <div class="setting" data-setting-card="useReranker">
                 <div class="setting__head"><span class="setting__label" id="reranker-label">Reranker</span><span class="mod-tag" id="diff-useReranker" hidden>Changed</span></div>
                 <label class="switch"><input type="checkbox" id="reranker-toggle" role="switch" aria-labelledby="reranker-label" checked /><span class="switch__track" aria-hidden="true"></span><span id="reranker-state-label" class="switch__text">On</span></label>
-                <p class="setting__help">Re-scores candidates before choosing context. Model: <span id="reranker-model-helper" class="mono" title="cross-encoder/ms-marco-MiniLM-L-6-v2">MiniLM-L-6-v2</span></p>
+                <p class="setting__help">Re-scores candidates before choosing context. In use here: <span id="reranker-model-helper" class="mono">checking…</span></p>
               </div>
 
               <div class="setting" data-setting-card="queryExpansion">
@@ -624,7 +625,7 @@
 
   <footer class="site-footer">
     <div class="site-footer__inner">
-      <p class="site-footer__stack">RAG Workbench · FastAPI, PostgreSQL with pgvector and tsvector, cross-encoder reranker</p>
+      <p class="site-footer__stack" id="site-footer-stack">RAG Workbench · FastAPI, hybrid vector and keyword search, reranking</p>
       <div class="site-footer__admin">
         <span id="admin-badge" class="status-tag" hidden>Admin</span>
         <button type="button" id="admin-logout-btn" class="btn btn--quiet" hidden>Sign out</button>

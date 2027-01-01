@@ -495,11 +495,18 @@ function initTabs() {
   booted = true;
 }
 
-function shortModelName(fullId) {
-  if (!fullId) return "MiniLM-L-6-v2";
-  const parts = String(fullId).split("/");
-  const last = parts[parts.length - 1];
-  return last.replace(/^ms-marco-/, "");
+/* What /health says this deployment really runs: shown in the footer and the Settings panel. */
+function renderStackLabels(data) {
+  const backend = data.search_backend && data.search_backend.label;
+  const embeddings = data.embeddings && data.embeddings.label;
+  const reranker = data.reranker && data.reranker.label;
+  const set = (id, text) => { const el = $(id); if (el && text) el.textContent = text; };
+  set("search-backend-helper", backend);
+  set("embeddings-helper", embeddings);
+  set("reranker-model-helper", reranker);
+  if (backend && reranker) {
+    set("site-footer-stack", `RAG Workbench · FastAPI · ${backend} · ${reranker}`);
+  }
 }
 
 async function fetchHealth() {
@@ -509,12 +516,7 @@ async function fetchHealth() {
     window.__demoMode = Boolean(data.demo_mode);
     window.__isAdmin = Boolean(data.is_admin);
     updateAdminUI();
-    const fullReranker = data.reranker_model || "cross-encoder/ms-marco-MiniLM-L-6-v2";
-    const helper = $("reranker-model-helper");
-    if (helper) {
-      helper.textContent = shortModelName(fullReranker);
-      helper.title = fullReranker;
-    }
+    renderStackLabels(data);
   } catch (err) {
     console.warn("Could not read /health:", err);
   }

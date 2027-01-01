@@ -10,8 +10,10 @@ from fastapi.responses import FileResponse, JSONResponse
 from fastapi.staticfiles import StaticFiles
 
 from app.api.routes import router as api_router
+from app.retrieval.reranker import reranker_status
 from app.config import get_settings
 from app.db import get_db_connection, init_db
+from app.ingestion.embedder import embedding_status
 from app.ingestion.seed import load_corpus_documents
 from app.ingestion.service import ingest_documents, list_documents
 from app.security import (
@@ -51,8 +53,10 @@ _settings = get_settings()
 app = FastAPI(
     title="RAG Service with Evaluation Harness",
     description=(
-        "FastAPI + pgvector RAG service featuring hybrid search (dense + BM25/tsvector RRF), "
-        "local cross-encoder reranking, verifiable inline citations, and a 72-question eval harness."
+        "FastAPI RAG service featuring hybrid search (vector + keyword, merged with RRF) on "
+        "PostgreSQL with pgvector or an in-memory index, reranking (a local cross-encoder where "
+        "installed, otherwise Gemini or a word-overlap scorer), verifiable inline citations, and "
+        "a 72-question eval harness."
     ),
     version="0.1.0",
     lifespan=lifespan,
@@ -111,7 +115,7 @@ def serve_favicon() -> FileResponse:
 
 @app.get("/health", tags=["system"])
 def health_check(request: Request) -> Dict[str, Any]:
-    """Verify API and PostgreSQL + pgvector connectivity and corpus counts."""
+    """Report the search backend, embeddings and reranker this deployment actually uses, and corpus counts."""
     from app.security import VISITOR_COOKIE_NAME, verify_visitor_session_value
 
     settings = get_settings()
@@ -126,9 +130,11 @@ def health_check(request: Request) -> Dict[str, Any]:
             ).fetchone()
             pgv_ver = ext_row["extversion"] if ext_row else None
             backend = "postgresql+pgvector"
+            backend_label = "PostgreSQL with pgvector and full-text search"
     except Exception:
         pgv_ver = "in-memory-mirror"
         backend = "in-memory-hybrid"
+        backend_label = "In-memory index: exact cosine search and keyword scoring"
 
     return {
         "status": "ok",
@@ -140,6 +146,10 @@ def health_check(request: Request) -> Dict[str, Any]:
         "generation_model": settings.generation_model,
         "generator_model": settings.generator_model,
         "reranker_model": settings.reranker_model,
+        # What this deployment actually uses, which the footer and Settings panel show.
+        "search_backend": {"name": backend, "label": backend_label},
+        "embeddings": embedding_status(),
+        "reranker": reranker_status(),
         "demo_mode": settings.demo_mode,
         "is_admin": is_admin_authenticated(request.headers, request.cookies),
     }
