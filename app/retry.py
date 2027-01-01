@@ -6,7 +6,8 @@ import logging
 import re
 import threading
 import time
-from typing import Callable, Dict, Optional, TypeVar
+from contextlib import contextmanager
+from typing import Callable, Dict, Iterator, Optional, TypeVar
 
 logger = logging.getLogger(__name__)
 
@@ -27,8 +28,59 @@ _last_request: Dict[str, float] = {}
 _spacing_lock = threading.Lock()
 
 
+class RequestLimitReached(RuntimeError):
+    """Raised instead of sending a request that would pass a `request_limit`."""
+
+
+class RequestCounter:
+    """Requests sent to one model inside a `request_limit` block, retries included."""
+
+    def __init__(self, model: str, limit: int) -> None:
+        self.model = model
+        self.limit = limit
+        self.sent = 0
+
+    @property
+    def reached(self) -> bool:
+        return self.sent >= self.limit
+
+
+_limits: Dict[str, RequestCounter] = {}
+
+
+@contextmanager
+def request_limit(model: str, limit: int) -> Iterator[RequestCounter]:
+    """
+    Send at most `limit` requests to `model` inside this block, counting every retry.
+    A request past the limit raises `RequestLimitReached` before anything is sent.
+    """
+    counter = RequestCounter(model, limit)
+    with _spacing_lock:
+        _limits[model] = counter
+    try:
+        yield counter
+    finally:
+        with _spacing_lock:
+            if _limits.get(model) is counter:
+                del _limits[model]
+
+
+def _count_request(model: str) -> None:
+    counter = _limits.get(model)
+    if counter is None:
+        return
+    if counter.reached:
+        raise RequestLimitReached(f"Stopped: the limit of {counter.limit} requests to {model} is reached.")
+    counter.sent += 1
+
+
 def wait_for_turn(model: str) -> None:
-    """Sleep until `model` may be sent another request, so a quota per minute is never hit."""
+    """
+    Sleep until `model` may be sent another request, so a quota per minute is never hit.
+    Called just before every Gemini answer or judge request, so it also counts them for `request_limit`.
+    """
+    with _spacing_lock:
+        _count_request(model)
     gap = next((s for part, s in MIN_SECONDS_BETWEEN_REQUESTS.items() if part in model), 0.0)
     if not gap:
         return

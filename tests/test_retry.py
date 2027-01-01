@@ -195,5 +195,35 @@ class RetryPlacesTests(RetryTestCase):
         self.assertEqual(urlopen.call_count, 1 + EVAL_TRIES)
 
 
+
+class RequestLimitTests(unittest.TestCase):
+    def test_counts_every_request_and_refuses_past_the_limit(self) -> None:
+        from app import retry
+        with retry.request_limit("gemini-3.6-flash", 2) as counter:
+            retry.wait_for_turn("gemini-3.6-flash")
+            retry.wait_for_turn("gemini-3.6-flash")
+            retry.wait_for_turn("gemini-embedding-001")  # another model isn't counted
+            with self.assertRaises(retry.RequestLimitReached):
+                retry.wait_for_turn("gemini-3.6-flash")
+        self.assertEqual((counter.sent, counter.reached), (2, True))
+        retry.wait_for_turn("gemini-3.6-flash")  # no limit outside the block
+
+    def test_retries_after_503_use_the_limit_too(self) -> None:
+        from app import retry
+        calls = []
+
+        def call():
+            retry.wait_for_turn("gemini-3.6-flash")
+            calls.append(1)
+            raise Overloaded()
+
+        class Overloaded(Exception):
+            code = 503
+
+        with retry.request_limit("gemini-3.6-flash", 2), mock.patch.object(retry.time, "sleep"):
+            with self.assertRaises(retry.RequestLimitReached):
+                retry.call_with_retries(call, 4)
+        self.assertEqual(len(calls), 2)
+
 if __name__ == "__main__":
     unittest.main()

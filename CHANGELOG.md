@@ -3,6 +3,7 @@
 All notable documentation and repository updates to `rag-eval-service` are documented in this file.
 
 ## Unreleased
+- The judge spot check's limit of 18 now counts every request sent, including retries after a 503 or an invalid reply (`--max-requests` lowers it). If it stops early, it still writes its report and lists the questions it didn't check. `eval/reports/judge_spot_check.json` holds the result: `gemini-3.6-flash` agrees with the Flash-Lite judge on 13 of 16 sampled verdicts.
 - On wide screens the home page's interactive sample now sits beside the headline instead of below it.
 - Redesigned the whole frontend (`app/static`): answers sit beside their sources, citations highlight the supporting sentence, refusals explain why, and every percentage on the evaluation tab shows its count. Inline click handlers blocked by the security policy are gone, and no page scrolls sideways from 320px to 1920px.
 - Responses over 1 KB are gzip-compressed, which makes the evaluation report much smaller to download. Streamed answers are not compressed.

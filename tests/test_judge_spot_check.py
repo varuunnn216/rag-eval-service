@@ -1,10 +1,12 @@
-"""Offline checks for eval.judge_spot_check: the sample, the call limit and the agreement count."""
+"""Offline checks for eval.judge_spot_check: the sample, the request limit and the agreement count."""
 
 from __future__ import annotations
 
 from types import SimpleNamespace
 import unittest
 
+from app import retry
+from app.generation.generator import LLMGenerationError
 from eval import judge_spot_check as spot
 
 
@@ -24,18 +26,27 @@ def report(questions, judge_model="gemini-3.5-flash-lite") -> dict:
 
 
 class FakeJudge:
-    model = spot.SPOT_MODEL
+    """Sends its requests through `wait_for_turn`, as the real request code does, without a network."""
 
-    def __init__(self, answers=None, calls_per_question: int = 1) -> None:
+    model = spot.SPOT_MODEL
+    cache_hits = 0
+
+    def __init__(self, answers=None, requests_per_question: int = 1, fail_on=None) -> None:
         self.answers = answers or {}
-        self.calls_per_question = calls_per_question
-        self.api_calls = 0
+        self.requests_per_question = requests_per_question
+        self.fail_on = fail_on or {}
         self.asked = []
 
     def correctness(self, question, answer, expected_answer, key_facts):
-        self.api_calls += self.calls_per_question
         qid = question.split()[-1]
         self.asked.append(qid)
+        for _ in range(self.requests_per_question):  # a 503 retried, or an invalid reply repeated
+            try:
+                retry.wait_for_turn(self.model)
+            except retry.RequestLimitReached as exc:
+                raise LLMGenerationError(f"Gemini SDK call failed ({self.model}): {exc}") from exc
+        if qid in self.fail_on:
+            raise LLMGenerationError(self.fail_on[qid])
         return SimpleNamespace(verdict=self.answers.get(qid, "correct"), reason="second")
 
 
@@ -76,8 +87,8 @@ class SpotCheckTests(unittest.TestCase):
         judge = FakeJudge({"p00": "partial", "p01": "wrong", "w00": "wrong", "w01": "partial"})
         result = spot.spot_check(report(QUESTIONS), judge)
         self.assertEqual((result["sampled"], result["checked"]), (16, 16))
-        self.assertEqual(result["not_checked_call_limit"], [])
-        self.assertLessEqual(result["api_calls"], spot.MAX_CALLS)
+        self.assertEqual(result["not_checked"], [])
+        self.assertLessEqual(result["requests_sent"], spot.MAX_REQUESTS)
         asked = set(judge.asked)
         expected_disagree = {q for q in asked if q.startswith(("p", "w"))} - {"p00", "w00"}
         self.assertEqual({r["id"] for r in result["disagreements"]}, expected_disagree)
@@ -86,21 +97,43 @@ class SpotCheckTests(unittest.TestCase):
         self.assertEqual(row["first"]["model"], "gemini-3.5-flash-lite")
         self.assertEqual(row["second"]["model"], spot.SPOT_MODEL)
 
-    def test_never_more_than_18_calls(self) -> None:
-        # One call each: 16 calls, and every question checked.
+    def test_never_more_than_18_requests_counting_retries(self) -> None:
+        # One request each: 16 requests, and every question checked.
         judge = FakeJudge()
-        self.assertEqual((spot.spot_check(report(QUESTIONS), judge)["checked"], judge.api_calls), (16, 16))
-        # Every reply repeated: 9 questions use 18 calls, and the other 7 are listed as not checked.
-        judge = FakeJudge(calls_per_question=2)
         result = spot.spot_check(report(QUESTIONS), judge)
-        self.assertEqual((result["checked"], judge.api_calls, len(result["not_checked_call_limit"])), (9, 18, 7))
+        self.assertEqual((result["checked"], result["requests_sent"], result["stopped_early"]), (16, 16, None))
+        # Three requests each, as after two 503s: 6 questions use 18; the 7th is stopped before
+        # its first request, and the rest are listed as not checked.
+        judge = FakeJudge(requests_per_question=3)
+        result = spot.spot_check(report(QUESTIONS), judge)
+        self.assertEqual((result["checked"], result["requests_sent"], len(result["not_checked"])), (6, 18, 10))
+        self.assertIn("limit of 18 requests", result["stopped_early"])
+        self.assertEqual(len(judge.asked), 7)
 
-    def test_stops_before_a_question_could_pass_the_limit(self) -> None:
-        # After 17 calls, one more question could need 2 more and reach 19, so it isn't asked.
-        judge = FakeJudge()
-        judge.api_calls = 17
+    def test_limit_can_be_lowered_and_is_released_afterwards(self) -> None:
+        result = spot.spot_check(report(QUESTIONS), FakeJudge(requests_per_question=2), max_requests=2)
+        self.assertEqual((result["checked"], result["requests_sent"], result["max_requests"]), (1, 2, 2))
+        retry.wait_for_turn(spot.SPOT_MODEL)  # no limit is left behind
+
+    def test_a_failed_request_stops_but_keeps_what_it_has(self) -> None:
+        sample_ids = [q["id"] for q in spot.pick_sample(spot.judged_questions(report(QUESTIONS)))]
+        judge = FakeJudge(fail_on={sample_ids[3]: "Gemini returned 429: PerDay quota"})
         result = spot.spot_check(report(QUESTIONS), judge)
-        self.assertEqual((result["checked"], judge.api_calls), (0, 17))
+        self.assertEqual(result["checked"], 3)
+        self.assertEqual(result["not_checked"], sample_ids[3:])
+        self.assertIn("PerDay", result["stopped_early"])
+
+    def test_main_writes_the_report_when_it_stops_early(self) -> None:
+        import json, tempfile
+        from pathlib import Path
+        from unittest import mock
+        with tempfile.TemporaryDirectory() as tmp:
+            source, out = Path(tmp) / "r.json", Path(tmp) / "out.json"
+            source.write_text(json.dumps(report(QUESTIONS)))
+            with mock.patch.object(spot, "GeminiJudge", lambda model, cache: FakeJudge(requests_per_question=2)):
+                self.assertEqual(spot.main(["--report", str(source), "--output", str(out), "--max-requests", "5"]), 0)
+            written = json.loads(out.read_text())
+        self.assertEqual((written["checked"], written["requests_sent"], len(written["not_checked"])), (2, 5, 14))
 
     def test_needs_a_different_first_judge(self) -> None:
         with self.assertRaisesRegex(ValueError, "already"):

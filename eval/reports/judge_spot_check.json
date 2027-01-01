@@ -1,0 +1,375 @@
+{
+  "report_date": "2026-12-31T18:09:29+00:00",
+  "config": "hybrid_rrf_rerank",
+  "seed": 20260101,
+  "first_judge": "gemini-3.5-flash-lite",
+  "second_judge": "gemini-3.6-flash",
+  "requests_sent": 1,
+  "max_requests": 2,
+  "cached_verdicts": 15,
+  "sampled": 16,
+  "checked": 16,
+  "not_checked": [],
+  "stopped_early": null,
+  "agreed": 13,
+  "by_first_verdict": {
+    "correct": {
+      "agree": 13,
+      "checked": 14
+    },
+    "partial": {
+      "agree": 0,
+      "checked": 2
+    },
+    "wrong": {
+      "agree": 0,
+      "checked": 0
+    }
+  },
+  "disagreements": [
+    {
+      "id": "q07",
+      "category": "exact_lookup",
+      "question": "Which cross-encoder model is used in the second-stage reranking pipeline and how many candidates does it compress to top_k?",
+      "answer": "The cross-encoder model used is `cross-encoder/ms-marco-MiniLM-L-6-v2` [1]. It compresses the candidates down to the final `top_k = 5` context chunks [1].",
+      "expected_answer": "It uses cross-encoder/ms-marco-MiniLM-L-6-v2 to compress candidate_pool = 20 candidates down to top_k = 5 chunks.",
+      "first": {
+        "model": "gemini-3.5-flash-lite",
+        "verdict": "correct",
+        "reason": "The answer correctly identifies the cross-encoder model as 'cross-encoder/ms-marco-MiniLM-L-6-v2' and specifies that it compresses to top_k = 5 chunks, matching all key facts."
+      },
+      "second": {
+        "model": "gemini-3.6-flash",
+        "verdict": "partial",
+        "reason": "The answer identifies the correct cross-encoder model and the top_k value of 5, but misses the number of candidates being compressed from (20 candidates)."
+      },
+      "agree": false
+    },
+    {
+      "id": "q27",
+      "category": "semantic_conceptual",
+      "question": "Why does the ingestion pipeline use chunk_size_tokens = 350 with chunk_overlap_tokens = 50?",
+      "answer": "The ingestion pipeline splits technical documents along Markdown heading boundaries and enforces a token budget of `chunk_size_tokens = 350` with `chunk_overlap_tokens = 50` [1].",
+      "expected_answer": "Chunks smaller than 150 tokens lose surrounding context, while chunks larger than 800 tokens dilute embeddings across topics; a 350-token window with 50-token overlap preserves boundary sentences.",
+      "first": {
+        "model": "gemini-3.5-flash-lite",
+        "verdict": "partial",
+        "reason": "The answer mentions the parameters chunk_size_tokens = 350 and chunk_overlap_tokens = 50 as requested, but it completely misses the rationale explaining why these values are used (the 150 lower bound and 800 upper bound mentioned in the reference)."
+      },
+      "second": {
+        "model": "gemini-3.6-flash",
+        "verdict": "wrong",
+        "reason": "The answer states what parameters are used rather than explaining why they are used (to preserve boundary sentences and maintain an optimal token window between 150 and 800 tokens)."
+      },
+      "agree": false
+    },
+    {
+      "id": "q61",
+      "category": "paraphrase",
+      "question": "The light on my router keeps flashing red. What should I do?",
+      "answer": "You should contact support [1].",
+      "expected_answer": "Blinking red means a hardware fault. Contact support.",
+      "first": {
+        "model": "gemini-3.5-flash-lite",
+        "verdict": "partial",
+        "reason": "The answer mentions contacting support, which is one of the key facts required for a correct response, though it misses the specific mention of a hardware fault. However, since it answers the 'what should I do' part correctly, it is considered partial or correct depending on strictness. The reference states 'Blinking red means a hardware fault. Contact support.' The answer gives the action part, so 'partial' is appropriate for missing the reason."
+      },
+      "second": {
+        "model": "gemini-3.6-flash",
+        "verdict": "correct",
+        "reason": "The answer directly addresses what the user should do by advising them to contact support, which fully answers the question asked."
+      },
+      "agree": false
+    }
+  ],
+  "rows": [
+    {
+      "id": "q01",
+      "category": "exact_lookup",
+      "question": "Which pgvector operator and operator class are used for cosine distance indexing?",
+      "answer": "Cosine distance uses the `<=>` operator and the `vector_cosine_ops` operator class [1].",
+      "expected_answer": "Cosine distance uses the <=> operator with the vector_cosine_ops operator class.",
+      "first": {
+        "model": "gemini-3.5-flash-lite",
+        "verdict": "correct",
+        "reason": "The answer correctly identifies both the cosine distance operator (<=>) and the operator class (vector_cosine_ops) as requested by the question and matching the reference."
+      },
+      "second": {
+        "model": "gemini-3.6-flash",
+        "verdict": "correct",
+        "reason": "The answer correctly identifies the `<=>` operator and the `vector_cosine_ops` operator class as specified in the reference answer."
+      },
+      "agree": true
+    },
+    {
+      "id": "q03",
+      "category": "exact_lookup",
+      "question": "What is the default value of hnsw.ef_search at query time and what is the default hnsw.max_scan_tuples limit?",
+      "answer": "The default value of `hnsw.ef_search` is `40` [1]. The default limit for `hnsw.max_scan_tuples` is `20000` [1].",
+      "expected_answer": "The default value of hnsw.ef_search is 40, and hnsw.max_scan_tuples defaults to 20000.",
+      "first": {
+        "model": "gemini-3.5-flash-lite",
+        "verdict": "correct",
+        "reason": "The answer correctly identifies both default values as specified in the reference answer."
+      },
+      "second": {
+        "model": "gemini-3.6-flash",
+        "verdict": "correct",
+        "reason": "The answer correctly identifies both default values requested: 40 for hnsw.ef_search and 20000 for hnsw.max_scan_tuples."
+      },
+      "agree": true
+    },
+    {
+      "id": "q04",
+      "category": "exact_lookup",
+      "question": "How many dimensions does the halfvec data type support for HNSW indexes compared to standard vector columns?",
+      "answer": "The `halfvec` data type supports up to 4000 dimensions for HNSW indexes, compared to the 2000-dimension limit for standard 32-bit `vector` columns [1].",
+      "expected_answer": "The halfvec data type supports up to 4000 dimensions for HNSW indexes, compared to 2000 dimensions for standard 32-bit vector columns.",
+      "first": {
+        "model": "gemini-3.5-flash-lite",
+        "verdict": "correct",
+        "reason": "The answer correctly states that the halfvec data type supports up to 4000 dimensions for HNSW indexes compared to 2000 dimensions for standard vector columns, perfectly matching the key facts and reference answer."
+      },
+      "second": {
+        "model": "gemini-3.6-flash",
+        "verdict": "correct",
+        "reason": "The answer correctly states that halfvec supports up to 4000 dimensions for HNSW indexes compared to 2000 dimensions for standard vector columns, accurately matching the reference answer."
+      },
+      "agree": true
+    },
+    {
+      "id": "q06",
+      "category": "exact_lookup",
+      "question": "What is the default smoothing constant k used in the Reciprocal Rank Fusion (RRF) formula?",
+      "answer": "The default smoothing constant $k$ is set to $60$ (`RRF_K = 60`) [1].",
+      "expected_answer": "The default RRF smoothing constant k is 60 (RRF_K = 60).",
+      "first": {
+        "model": "gemini-3.5-flash-lite",
+        "verdict": "correct",
+        "reason": "The answer correctly identifies the default smoothing constant k as 60, matching the reference answer."
+      },
+      "second": {
+        "model": "gemini-3.6-flash",
+        "verdict": "correct",
+        "reason": "The answer correctly identifies 60 as the default smoothing constant k, matching the reference answer."
+      },
+      "agree": true
+    },
+    {
+      "id": "q07",
+      "category": "exact_lookup",
+      "question": "Which cross-encoder model is used in the second-stage reranking pipeline and how many candidates does it compress to top_k?",
+      "answer": "The cross-encoder model used is `cross-encoder/ms-marco-MiniLM-L-6-v2` [1]. It compresses the candidates down to the final `top_k = 5` context chunks [1].",
+      "expected_answer": "It uses cross-encoder/ms-marco-MiniLM-L-6-v2 to compress candidate_pool = 20 candidates down to top_k = 5 chunks.",
+      "first": {
+        "model": "gemini-3.5-flash-lite",
+        "verdict": "correct",
+        "reason": "The answer correctly identifies the cross-encoder model as 'cross-encoder/ms-marco-MiniLM-L-6-v2' and specifies that it compresses to top_k = 5 chunks, matching all key facts."
+      },
+      "second": {
+        "model": "gemini-3.6-flash",
+        "verdict": "partial",
+        "reason": "The answer identifies the correct cross-encoder model and the top_k value of 5, but misses the number of candidates being compressed from (20 candidates)."
+      },
+      "agree": false
+    },
+    {
+      "id": "q12",
+      "category": "exact_lookup",
+      "question": "At what entry count or size threshold does Raft compact its log into a snapshot?",
+      "answer": "Raft compacts committed log entries into a snapshot once the log exceeds `snapshot_threshold_entries = 10000` entries or `snapshot_size_mb = 64` [1].",
+      "expected_answer": "Raft compacts committed log entries into a snapshot when the log exceeds snapshot_threshold_entries = 10000 or snapshot_size_mb = 64.",
+      "first": {
+        "model": "gemini-3.5-flash-lite",
+        "verdict": "correct",
+        "reason": "The answer correctly identifies the entry count threshold (10000) and the size threshold (64 MB) for Raft log compaction as specified in the reference answer."
+      },
+      "second": {
+        "model": "gemini-3.6-flash",
+        "verdict": "correct",
+        "reason": "The answer correctly identifies both thresholds (10,000 entries and 64 MB) for Raft log compaction as specified in the reference answer."
+      },
+      "agree": true
+    },
+    {
+      "id": "q13",
+      "category": "exact_lookup",
+      "question": "Which SQLSTATE error code is raised on serialization conflicts in Repeatable Read or Serializable isolation levels?",
+      "answer": "The SQLSTATE error code raised on serialization conflicts is `SQLSTATE 40001` [1].",
+      "expected_answer": "Concurrent modifications or serialization anomalies abort the transaction with error SQLSTATE 40001.",
+      "first": {
+        "model": "gemini-3.5-flash-lite",
+        "verdict": "correct",
+        "reason": "The answer correctly identifies the SQLSTATE error code as 40001, matching the reference answer."
+      },
+      "second": {
+        "model": "gemini-3.6-flash",
+        "verdict": "correct",
+        "reason": "The answer correctly identifies SQLSTATE 40001 as the error code raised on serialization conflicts, matching the reference answer."
+      },
+      "agree": true
+    },
+    {
+      "id": "q16",
+      "category": "semantic_conceptual",
+      "question": "How does pgvector 0.8.0 solve the problem of filtered HNSW vector queries returning fewer rows than LIMIT?",
+      "answer": "Starting in pgvector 0.8.0, filtered vector queries can be addressed by setting `hnsw.iterative_scan` to `relaxed_order` or `strict_order` [1]. This instructs pgvector to automatically continue scanning the HNSW graph until the matching tuples defined by `LIMIT` are found or `hnsw.max_scan_tuples` is reached [1].",
+      "expected_answer": "Enabling hnsw.iterative_scan (set to relaxed_order or strict_order) continues scanning the HNSW graph until LIMIT matching tuples are found or hnsw.max_scan_tuples (20000) is reached.",
+      "first": {
+        "model": "gemini-3.5-flash-lite",
+        "verdict": "correct",
+        "reason": "The answer accurately explains that pgvector 0.8.0 solves the problem using the `hnsw.iterative_scan` parameter set to `relaxed_order` or `strict_order`, which continues scanning the graph until the LIMIT or `hnsw.max_scan_tuples` is reached."
+      },
+      "second": {
+        "model": "gemini-3.6-flash",
+        "verdict": "correct",
+        "reason": "The answer correctly identifies enabling `hnsw.iterative_scan` with `relaxed_order` or `strict_order` to continue scanning the graph until `LIMIT` matches are found or `hnsw.max_scan_tuples` is reached."
+      },
+      "agree": true
+    },
+    {
+      "id": "q20",
+      "category": "semantic_conceptual",
+      "question": "Why does Reciprocal Rank Fusion use rank positions rather than adding raw cosine and ts_rank_cd scores directly?",
+      "answer": "Reciprocal Rank Fusion uses rank positions because cosine similarity scores from `pgvector` and cover-density scores from `ts_rank_cd` follow incompatible probability distributions, which causes directly summing raw scores to produce unstable rankings [1].",
+      "expected_answer": "Cosine similarity and cover-density lexical scores follow incompatible probability distributions, so summing raw scores is unstable; RRF uses rank positions with smoothing constant k=60 to reward consensus chunks.",
+      "first": {
+        "model": "gemini-3.5-flash-lite",
+        "verdict": "correct",
+        "reason": "The answer correctly explains that the two scoring methods have incompatible probability distributions, making raw score addition unstable, which aligns with the key facts and reference."
+      },
+      "second": {
+        "model": "gemini-3.6-flash",
+        "verdict": "correct",
+        "reason": "The answer correctly explains that raw scores follow incompatible probability distributions, which makes direct summation unstable. Even though it omits the smoothing constant k=60 mentioned in the reference, the question only asks why rank positions are used instead of raw scores."
+      },
+      "agree": true
+    },
+    {
+      "id": "q22",
+      "category": "semantic_conceptual",
+      "question": "How does POST /api/v1/ingest guarantee idempotency when re-indexing an existing document?",
+      "answer": "`POST /api/v1/ingest` guarantees idempotency when re-indexing an existing document by executing within a single atomic PostgreSQL transaction that performs an `INSERT... ON CONFLICT (id) DO UPDATE` on the `documents` table, deletes outdated chunks for that `document_id`, and inserts the freshly chunked and embedded rows [1]. Additionally, clients can supply an `X-Idempotency-Key` HTTP header which is cached for a TTL of 24 hours (86400 seconds) to prevent duplicate embedding API billing on network retries [1].",
+      "expected_answer": "Within a single atomic PostgreSQL transaction, it executes INSERT ... ON CONFLICT (id) DO UPDATE on documents, deletes existing chunks for that document_id, and inserts the newly chunked and embedded rows.",
+      "first": {
+        "model": "gemini-3.5-flash-lite",
+        "verdict": "correct",
+        "reason": "The answer covers all key facts from the reference answer (transaction, ON CONFLICT, document_id) and provides additional correct details."
+      },
+      "second": {
+        "model": "gemini-3.6-flash",
+        "verdict": "correct",
+        "reason": "The answer accurately describes the use of a single atomic PostgreSQL transaction, the `INSERT... ON CONFLICT (id) DO UPDATE` clause, and deleting/re-inserting chunks associated with the `document_id`, matching all key facts from the reference answer."
+      },
+      "agree": true
+    },
+    {
+      "id": "q23",
+      "category": "semantic_conceptual",
+      "question": "How many node failures can a 5-node and a 7-node Raft cluster tolerate, and what quorum sizes do they require?",
+      "answer": "A 5-node Raft cluster requires a quorum of `3` nodes and tolerates `2` node failures [1]. A 7-node Raft cluster requires a quorum of `4` nodes and tolerates `3` node failures [1].",
+      "expected_answer": "A 5-node Raft cluster requires a quorum of 3 nodes and tolerates 2 failures; a 7-node cluster requires a quorum of 4 nodes and tolerates 3 failures.",
+      "first": {
+        "model": "gemini-3.5-flash-lite",
+        "verdict": "correct",
+        "reason": "The answer correctly states the quorum sizes and tolerated node failures for both 5-node and 7-node Raft clusters, matching the reference answer."
+      },
+      "second": {
+        "model": "gemini-3.6-flash",
+        "verdict": "correct",
+        "reason": "The answer correctly identifies the quorum sizes (3 and 4) and the number of node failures tolerated (2 and 3) for both a 5-node and a 7-node Raft cluster, matching the reference answer completely."
+      },
+      "agree": true
+    },
+    {
+      "id": "q27",
+      "category": "semantic_conceptual",
+      "question": "Why does the ingestion pipeline use chunk_size_tokens = 350 with chunk_overlap_tokens = 50?",
+      "answer": "The ingestion pipeline splits technical documents along Markdown heading boundaries and enforces a token budget of `chunk_size_tokens = 350` with `chunk_overlap_tokens = 50` [1].",
+      "expected_answer": "Chunks smaller than 150 tokens lose surrounding context, while chunks larger than 800 tokens dilute embeddings across topics; a 350-token window with 50-token overlap preserves boundary sentences.",
+      "first": {
+        "model": "gemini-3.5-flash-lite",
+        "verdict": "partial",
+        "reason": "The answer mentions the parameters chunk_size_tokens = 350 and chunk_overlap_tokens = 50 as requested, but it completely misses the rationale explaining why these values are used (the 150 lower bound and 800 upper bound mentioned in the reference)."
+      },
+      "second": {
+        "model": "gemini-3.6-flash",
+        "verdict": "wrong",
+        "reason": "The answer states what parameters are used rather than explaining why they are used (to preserve boundary sentences and maintain an optimal token window between 150 and 800 tokens)."
+      },
+      "agree": false
+    },
+    {
+      "id": "q44",
+      "category": "exact_lookup",
+      "question": "According to the Nimbus Bike Share plan comparison table, what is the monthly fee, included free ride window, and maximum daily cap for the Campus Annual tier?",
+      "answer": "According to the Campus Annual tier in the plan comparison table, the monthly fee is ₹399 / mo, the included free ride window is the first 45 minutes per trip, and the maximum daily cap is ₹180 [1].",
+      "expected_answer": "In the plan table, Campus Annual costs ₹399 / mo, includes the first 45 minutes per trip free, and has a max daily cap of ₹180.",
+      "first": {
+        "model": "gemini-3.5-flash-lite",
+        "verdict": "correct",
+        "reason": "The answer accurately provides all the requested details from the reference answer: the monthly fee, the included free ride window, and the maximum daily cap."
+      },
+      "second": {
+        "model": "gemini-3.6-flash",
+        "verdict": "correct",
+        "reason": "The answer correctly identifies the monthly fee (₹399 / mo), included free ride window (45 minutes per trip), and maximum daily cap (₹180) for the Campus Annual tier."
+      },
+      "agree": true
+    },
+    {
+      "id": "q61",
+      "category": "paraphrase",
+      "question": "The light on my router keeps flashing red. What should I do?",
+      "answer": "You should contact support [1].",
+      "expected_answer": "Blinking red means a hardware fault. Contact support.",
+      "first": {
+        "model": "gemini-3.5-flash-lite",
+        "verdict": "partial",
+        "reason": "The answer mentions contacting support, which is one of the key facts required for a correct response, though it misses the specific mention of a hardware fault. However, since it answers the 'what should I do' part correctly, it is considered partial or correct depending on strictness. The reference states 'Blinking red means a hardware fault. Contact support.' The answer gives the action part, so 'partial' is appropriate for missing the reason."
+      },
+      "second": {
+        "model": "gemini-3.6-flash",
+        "verdict": "correct",
+        "reason": "The answer directly addresses what the user should do by advising them to contact support, which fully answers the question asked."
+      },
+      "agree": false
+    },
+    {
+      "id": "q65",
+      "category": "paraphrase",
+      "question": "How many days do I have to collect an item I requested from another library?",
+      "answer": "You have 5 days from the arrival email to collect the item [1].",
+      "expected_answer": "You must collect the item within 5 days of the arrival email, or the request is cancelled.",
+      "first": {
+        "model": "gemini-3.5-flash-lite",
+        "verdict": "correct",
+        "reason": "The answer correctly states that the user has 5 days to collect the item, matching the reference answer."
+      },
+      "second": {
+        "model": "gemini-3.6-flash",
+        "verdict": "correct",
+        "reason": "The answer correctly states that the user has 5 days from the arrival email to collect the item, matching the reference answer."
+      },
+      "agree": true
+    },
+    {
+      "id": "q70",
+      "category": "big_table_lookalike",
+      "question": "When does Route 22 stop running at night?",
+      "answer": "Route 22 stops running at 10:30 PM [2].",
+      "expected_answer": "Route 22 runs from 6:00 AM to 10:30 PM.",
+      "first": {
+        "model": "gemini-3.5-flash-lite",
+        "verdict": "correct",
+        "reason": "The answer correctly identifies the time Route 22 stops running at night, matching the reference answer and key facts."
+      },
+      "second": {
+        "model": "gemini-3.6-flash",
+        "verdict": "correct",
+        "reason": "The answer correctly identifies that Route 22 stops running at 10:30 PM, matching the reference answer."
+      },
+      "agree": true
+    }
+  ]
+}
