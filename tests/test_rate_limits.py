@@ -5,6 +5,7 @@ from unittest import mock
 from app import security
 from app.security import (
     check_ask_rate_limit,
+    check_daily_ingest_cap,
     check_daily_llm_cap,
     check_ingest_rate_limit,
     check_login_rate_limit,
@@ -69,8 +70,18 @@ class TestDailyCaps(unittest.TestCase):
                 reset_rate_limits()
                 with mock.patch.dict(os.environ, {"DEMO_DAILY_LLM_CAP": raw}):
                     # Default LLM cap is 500, so a couple of calls must succeed.
+                    with self.assertLogs("app.security", level="WARNING") as logs:
+                        self.assertTrue(check_daily_llm_cap()[0])
+                    self.assertIn("DEMO_DAILY_LLM_CAP", logs.output[0])
+                    self.assertIn("using 500", logs.output[0])
                     self.assertTrue(check_daily_llm_cap()[0])
-                    self.assertTrue(check_daily_llm_cap()[0])
+
+    def test_unset_or_blank_cap_uses_default_without_warning(self) -> None:
+        for raw in ("", "   "):
+            with self.subTest(raw=raw):
+                with mock.patch.dict(os.environ, {"DEMO_DAILY_INGEST_CAP": raw}):
+                    with self.assertNoLogs("app.security", level="WARNING"):
+                        self.assertTrue(check_daily_ingest_cap()[0])
 
 
 if __name__ == "__main__":

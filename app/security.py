@@ -6,6 +6,7 @@ from datetime import datetime, timezone
 import hashlib
 import hmac
 import json
+import logging
 import os
 from pathlib import Path
 import re
@@ -16,6 +17,8 @@ from typing import Any, Deque, Dict, List, Optional, Tuple
 import uuid
 
 from app.config import get_settings
+
+logger = logging.getLogger(__name__)
 
 CSP_HEADER = (
     "default-src 'self'; "
@@ -110,7 +113,18 @@ def check_ask_rate_limit(client_ip: str, limit: int = 20, window_seconds: int = 
 def _check_daily_cap(cap_key: str, default_limit: int, env_var: str) -> Tuple[bool, str]:
     raw_limit = os.getenv(env_var, "").strip()
     # isascii(): str.isdigit() also accepts characters like "²" that int() rejects.
-    limit = int(raw_limit) if raw_limit.isascii() and raw_limit.isdigit() else default_limit
+    if not raw_limit:
+        limit = default_limit
+    elif raw_limit.isascii() and raw_limit.isdigit():
+        limit = int(raw_limit)
+    else:
+        limit = default_limit
+        logger.warning(
+            "Ignoring invalid %s=%r (expected a whole number, 0 for no cap); using %d.",
+            env_var,
+            raw_limit,
+            default_limit,
+        )
     if limit <= 0:
         return True, ""
     today = datetime.now(timezone.utc).strftime("%Y-%m-%d")
