@@ -22,7 +22,8 @@ _RETRY_DELAY_RE = re.compile(r"retryDelay\W+(\d+(?:\.\d+)?)s")
 # A quota that resets once a day, such as "GenerateRequestsPerDayPerProjectPerModel-FreeTier".
 _PER_DAY_QUOTA_RE = re.compile(r"PerDay")
 
-# Fewest seconds between two requests to a model whose name contains the key: 8 a minute.
+# Fewest seconds between two evaluation requests to a model whose name contains the key: 8 a minute.
+# Visitors' requests are never spaced.
 MIN_SECONDS_BETWEEN_REQUESTS: Dict[str, float] = {"flash-lite": 60.0 / 8}
 _last_request: Dict[str, float] = {}
 _spacing_lock = threading.Lock()
@@ -74,13 +75,16 @@ def _count_request(model: str) -> None:
     counter.sent += 1
 
 
-def wait_for_turn(model: str) -> None:
+def wait_for_turn(model: str, spaced: bool = True) -> None:
     """
     Sleep until `model` may be sent another request, so a quota per minute is never hit.
     Called just before every Gemini answer or judge request, so it also counts them for `request_limit`.
+    `spaced=False`, used for live requests, only counts: a visitor must not wait for an evaluation's gap.
     """
     with _spacing_lock:
         _count_request(model)
+    if not spaced:
+        return
     gap = next((s for part, s in MIN_SECONDS_BETWEEN_REQUESTS.items() if part in model), 0.0)
     if not gap:
         return

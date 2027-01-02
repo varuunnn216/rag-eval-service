@@ -114,6 +114,21 @@ class SpacingTests(RetryTestCase):
             retry.wait_for_turn("gemini-embedding-001")
         self.sleep.assert_not_called()
 
+    def test_live_requests_never_wait_but_evaluation_requests_do(self) -> None:
+        reply = SimpleNamespace(text="Answer", usage_metadata=None, candidates=[], model_version="v1")
+        for tries, waits in ((1, 0), (retry.EVAL_TRIES, 2)):
+            client = mock.Mock()
+            client.models.generate_content.side_effect = [ApiError(400), reply, reply]
+            self.sleep.reset_mock()
+            with self.subTest(tries=tries), mock.patch("google.genai.Client", return_value=client), mock.patch.object(
+                generator, "get_settings", return_value=Settings(gemini_api_key=FAKE_KEY)
+            ), mock.patch.object(generator, "_THINKING_CONFIG_REJECTED", set()), mock.patch.dict(
+                retry._last_request, clear=True
+            ):
+                for _ in range(2):
+                    generator.request_gemini("p", model_override="gemini-3.5-flash-lite", tries=tries)
+                self.assertEqual(self.sleep.call_count, waits)
+
     def test_every_flash_lite_request_waits_its_turn(self) -> None:
         reply = SimpleNamespace(text="Answer", usage_metadata=None, candidates=[], model_version="v1")
         client = mock.Mock()

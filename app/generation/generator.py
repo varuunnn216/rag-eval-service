@@ -297,12 +297,13 @@ def request_gemini(
 ) -> LLMResult:
     """
     Call Gemini (see `_request_gemini_once`), waiting and retrying on 429 and 503 up to `tries` times.
+    Evaluation runs (`tries` above 1) also leave a gap between requests; live requests never wait.
     `json_output` asks for JSON and lets the model think first; answers skip thinking for speed.
     """
     return call_with_retries(
         lambda: _request_gemini_once(
             prompt, system_prompt, model_override, temperature, allow_model_fallback,
-            max_output_tokens, json_output,
+            max_output_tokens, json_output, spaced=tries > 1,
         ),
         tries,
     )
@@ -316,6 +317,7 @@ def _request_gemini_once(
     allow_model_fallback: bool,
     max_output_tokens: int,
     json_output: bool,
+    spaced: bool = False,
 ) -> LLMResult:
     """
     Execute a real Gemini API call.
@@ -350,7 +352,7 @@ def _request_gemini_once(
         elif model_name not in _THINKING_CONFIG_REJECTED and hasattr(types, "ThinkingConfig"):
             cfg_kwargs["thinking_config"] = types.ThinkingConfig(thinking_budget=0)
         try:
-            wait_for_turn(model_name)
+            wait_for_turn(model_name, spaced)
             response = client.models.generate_content(
                 model=model_name,
                 contents=prompt,
@@ -361,7 +363,7 @@ def _request_gemini_once(
             if status_code(exc) in RETRYABLE_STATUS or "thinking_config" not in cfg_kwargs:
                 raise
             cfg_kwargs.pop("thinking_config")
-            wait_for_turn(model_name)
+            wait_for_turn(model_name, spaced)
             response = client.models.generate_content(
                 model=model_name,
                 contents=prompt,
@@ -422,7 +424,7 @@ def _request_gemini_once(
                 method="POST",
             )
             try:
-                wait_for_turn(candidate_model)
+                wait_for_turn(candidate_model, spaced)
                 with urllib.request.urlopen(req, timeout=120 if json_output else 20) as resp:
                     body = json.loads(resp.read().decode("utf-8"))
                 break

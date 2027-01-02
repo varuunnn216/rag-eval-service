@@ -3,6 +3,7 @@
 All notable documentation and repository updates to `rag-eval-service` are documented in this file.
 
 ## Unreleased
+- Live answers no longer wait up to 7.5 seconds before a Gemini request. That gap keeps evaluation runs under the free per-minute quota, but it also applied to visitors, one after another.
 - The README now shows the real Gemini results with counts: 55/59 answerable questions judged correct (53/59 after review), 13/13 unanswerable refused, 13/16 agreement with a second judge, and the hard questions (7/11 development, 4/11 held-out), with the limits of those numbers.
 - `/health` now reports the search backend, embeddings and reranker this deployment really uses (`search_backend`, `embeddings`, `reranker`), and the footer and Settings panel show them. The footer no longer claims PostgreSQL, pgvector and a cross-encoder on the live demo, which runs an in-memory index and reranks with Gemini (word-overlap scorer as the backup), and the home page no longer says a cross-encoder always reranks.
 - The bundled corpus's Gemini vectors are saved in `data/corpus_embeddings.npz` (float32, keyed by the SHA-256 of the exact text embedded, with the model and dimension; `python -m scripts.embed_corpus` remakes it). With a real key, ingestion and the in-memory index use them and send only other text, such as uploads, to Gemini, so a cold start makes no embedding requests for the corpus. Strict evaluation runs never use them. A test fails if any corpus chunk has no saved vector.
