@@ -63,6 +63,30 @@ class TestEvalMetrics(unittest.TestCase):
         self.assertEqual(faith, 1.0)
 
 
+class TestCitationMetricsDistinctChunks(unittest.TestCase):
+    @staticmethod
+    def _cite(num: int, chunk_id: str) -> Citation:
+        return Citation(
+            citation_number=num,
+            chunk_id=chunk_id,
+            document_id=chunk_id.split("::")[0],
+            document_title="doc",
+            source="doc.md",
+            quote="q",
+        )
+
+    def test_repeated_citations_of_one_chunk_count_once(self) -> None:
+        citations = [self._cite(1, "d::right"), self._cite(2, "d::right"), self._cite(3, "d::wrong")]
+        m = citation_metrics(citations, ["d::right"], should_abstain=False, abstained=False)
+        self.assertEqual(m["citation_precision"], 0.5)
+        self.assertEqual(m["citation_recall"], 1.0)
+
+        citations = [self._cite(1, "d::right"), self._cite(2, "d::wrong"), self._cite(3, "d::wrong")]
+        m = citation_metrics(citations, ["d::right", "d::other"], should_abstain=False, abstained=False)
+        self.assertEqual(m["citation_precision"], 0.5)
+        self.assertEqual(m["citation_recall"], 0.5)
+
+
 class TestTopKGuard(unittest.TestCase):
     def test_negative_k_is_rejected_by_every_ranking_metric(self) -> None:
         from eval.metrics import hit_rate_at_k, mrr_at_k, ndcg_at_k, recall_at_k

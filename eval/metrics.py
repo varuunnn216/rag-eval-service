@@ -140,7 +140,10 @@ def citation_metrics(
     should_abstain: bool,
     abstained: bool,
 ) -> Dict[str, float]:
-    """Compute Citation Precision and Citation Recall against `expected_chunk_ids`."""
+    """
+    Compute Citation Precision and Citation Recall against `expected_chunk_ids`,
+    counting each cited chunk once however many citations point at it.
+    """
     if should_abstain:
         score = 1.0 if (abstained and len(citations) == 0) else 0.0
         return {"citation_precision": score, "citation_recall": score}
@@ -148,12 +151,14 @@ def citation_metrics(
     if abstained or not citations:
         return {"citation_precision": 0.0, "citation_recall": 0.0}
 
-    cited_ids = [c.chunk_id for c in citations]
+    # Score distinct cited chunks, as recall already does: citing the same right
+    # chunk twice must not outweigh a wrong one (and vice versa).
+    cited_ids = set(c.chunk_id for c in citations)
     expected_set = set(expected_chunk_ids)
 
-    hits = sum(1 for cid in cited_ids if cid in expected_set)
-    precision = round(hits / len(cited_ids), 6) if cited_ids else 0.0
-    recall = round(len(set(cited_ids) & expected_set) / len(expected_set), 6) if expected_set else 1.0
+    hits = len(cited_ids & expected_set)
+    precision = round(hits / len(cited_ids), 6)
+    recall = round(hits / len(expected_set), 6) if expected_set else 1.0
     return {"citation_precision": precision, "citation_recall": recall}
 
 

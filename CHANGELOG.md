@@ -3,6 +3,7 @@
 All notable documentation and repository updates to `rag-eval-service` are documented in this file.
 
 ## Unreleased
+- Citation precision now counts each cited chunk once, like citation recall, so an answer citing the right chunk twice and a wrong one once scores 1/2 instead of 2/3. Saved reports are unchanged: none of their answers cites a chunk twice.
 - Live answers no longer wait up to 7.5 seconds before a Gemini request. That gap keeps evaluation runs under the free per-minute quota, but it also applied to visitors, one after another.
 - The README now shows the real Gemini results with counts: 55/59 answerable questions judged correct (53/59 after review), 13/13 unanswerable refused, 13/16 agreement with a second judge, and the hard questions (7/11 development, 4/11 held-out), with the limits of those numbers.
 - `/health` now reports the search backend, embeddings and reranker this deployment really uses (`search_backend`, `embeddings`, `reranker`), and the footer and Settings panel show them. The footer no longer claims PostgreSQL, pgvector and a cross-encoder on the live demo, which runs an in-memory index and reranks with Gemini (word-overlap scorer as the backup), and the home page no longer says a cross-encoder always reranks.
